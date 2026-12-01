@@ -33,3 +33,4 @@
 | [0015](0015-scale-and-cost-defaults.md) | Safety is a default, capacity is an input; accumulating data has bounded retention | Accepted |
 | [0016](0016-github-modules-naming.md) | GitHub modules use names verbatim and carry no labels | Accepted |
 | [0017](0017-agent-review-workflow.md) | Same-repository pull requests get an advisory agent review from an inline workflow | Accepted |
+| [0018](0018-registry-mirrors.md) | Released modules are published to read-only registry mirrors | Accepted |
