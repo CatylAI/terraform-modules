@@ -64,11 +64,12 @@ variable "immutable_tags" {
 }
 
 variable "cleanup" {
-  description = "Bounded retention (MS-14.3). Untagged images older than untagged_older_than_days are deleted. Tagged images older than tagged_older_than_days are deleted, except the keep_most_recent newest versions of each image, which are always kept. tagged_older_than_days = null keeps tagged images forever. dry_run = true reports what would be deleted and deletes nothing. enabled = false turns cleanup off."
+  description = "Bounded retention (MS-14.3). Untagged images older than untagged_older_than_days are deleted. When delete_old_tagged is true, tagged images older than tagged_older_than_days are deleted, except the keep_most_recent newest versions of each image, which are always kept. delete_old_tagged = false keeps tagged images forever. dry_run = true reports what would be deleted and deletes nothing. enabled = false turns cleanup off."
   type = object({
     enabled                  = optional(bool, true)
     dry_run                  = optional(bool, false)
     untagged_older_than_days = optional(number, 7)
+    delete_old_tagged        = optional(bool, true)
     tagged_older_than_days   = optional(number, 180)
     keep_most_recent         = optional(number, 10)
   })
@@ -81,8 +82,8 @@ variable "cleanup" {
   }
 
   validation {
-    condition     = var.cleanup.tagged_older_than_days == null || try(var.cleanup.tagged_older_than_days >= 1 && floor(var.cleanup.tagged_older_than_days) == var.cleanup.tagged_older_than_days, false)
-    error_message = "cleanup.tagged_older_than_days must be a whole number of days, at least 1, or null to keep tagged images forever."
+    condition     = try(var.cleanup.tagged_older_than_days >= 1 && floor(var.cleanup.tagged_older_than_days) == var.cleanup.tagged_older_than_days, false)
+    error_message = "cleanup.tagged_older_than_days must be a whole number of days, at least 1. Keep tagged images forever with delete_old_tagged = false."
   }
 
   validation {

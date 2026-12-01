@@ -29,7 +29,7 @@ Tag images as `${module.orders_images.registry_uri}/<image>:<tag>`.
 | Format | Docker, standard repository | none. Other formats and remote or virtual repositories are out of scope until a consumer needs them (MS-1.5) |
 | Tags | immutable | `immutable_tags = false` |
 | Untagged images | deleted after 7 days | `cleanup = { untagged_older_than_days = 3 }` |
-| Tagged images | deleted after 180 days | `cleanup = { tagged_older_than_days = 90 }`, or `null` to keep them forever |
+| Tagged images | deleted after 180 days | `cleanup = { tagged_older_than_days = 90 }`, or `delete_old_tagged = false` to keep them forever |
 | Newest versions | the 10 newest versions of each image are always kept | `cleanup = { keep_most_recent = 25 }` |
 | Cleanup | on, deleting for real | `cleanup = { dry_run = true }` to report only, `enabled = false` to turn it off |
 | Encryption | Google-managed | `encryption = { kms_key_name = "projects/.../cryptoKeys/..." }`, a key in the repository's location. It cannot change after creation |
@@ -76,7 +76,7 @@ moved {
 |---|---|---|
 | Security | Immutable tags, so a deployed tag cannot be repointed; nobody can pull or push until an explicit `access` entry says so; no public access; roles limited to reader and writer | Repository administration needs a direct IAM grant in the root |
 | Reliability | `deletion_policy = "PREVENT"`; the newest 10 versions of each image are never cleaned up | Teardown takes a tfvars change first |
-| Cost optimization | Untagged images go after 7 days and tagged ones after 180, so storage stays bounded (MS-14.3) | An image older than 180 days and outside the newest 10 is deleted; raise `keep_most_recent` or set `tagged_older_than_days = null` for long-lived pins |
+| Cost optimization | Untagged images go after 7 days and tagged ones after 180, so storage stays bounded (MS-14.3) | An image older than 180 days and outside the newest 10 is deleted; raise `keep_most_recent` or set `delete_old_tagged = false` for long-lived pins |
 | Operational excellence | Id and labels derived from context; `dry_run` previews cleanup | None |
 | Performance | Pulls from inside the location are fastest; choose the location where the images run | A multi-region location trades a little latency for availability |
 | Sustainability | Cleanup removes images nobody can deploy | None |
@@ -117,7 +117,7 @@ moved {
 | name | Logical name of this repository, unique within the component. Kebab-case. The repository id is <prefix>-<name>, where prefix is context.name_prefix or <tenant>-<environment>-<component>; it must come to at most 63 characters. | `string` | n/a | yes |
 | project_id | Project that owns the repository. | `string` | n/a | yes |
 | access | Principals granted pull or push on this repository, keyed by a stable binding name. role is roles/artifactregistry.reader (pull) or roles/artifactregistry.writer (pull and push). Members are a map keyed by a stable member name, so a principal created in the same apply can be granted; each is an additive binding. Nobody is granted anything by default. Public principals are rejected. | ```map(object({ role = string members = map(string) }))``` | `{}` | no |
-| cleanup | Bounded retention (MS-14.3). Untagged images older than untagged_older_than_days are deleted. Tagged images older than tagged_older_than_days are deleted, except the keep_most_recent newest versions of each image, which are always kept. tagged_older_than_days = null keeps tagged images forever. dry_run = true reports what would be deleted and deletes nothing. enabled = false turns cleanup off. | ```object({ enabled = optional(bool, true) dry_run = optional(bool, false) untagged_older_than_days = optional(number, 7) tagged_older_than_days = optional(number, 180) keep_most_recent = optional(number, 10) })``` | `{}` | no |
+| cleanup | Bounded retention (MS-14.3). Untagged images older than untagged_older_than_days are deleted. When delete_old_tagged is true, tagged images older than tagged_older_than_days are deleted, except the keep_most_recent newest versions of each image, which are always kept. delete_old_tagged = false keeps tagged images forever. dry_run = true reports what would be deleted and deletes nothing. enabled = false turns cleanup off. | ```object({ enabled = optional(bool, true) dry_run = optional(bool, false) untagged_older_than_days = optional(number, 7) delete_old_tagged = optional(bool, true) tagged_older_than_days = optional(number, 180) keep_most_recent = optional(number, 10) })``` | `{}` | no |
 | deletion_protection | When enabled, Terraform refuses to destroy the repository (deletion_policy PREVENT). Destroying a repository deletes every image in it. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
 | description | What the repository holds. Null leaves it unset. | `string` | `null` | no |
 | enabled | Set false to create nothing. Every output is then null. | `bool` | `true` | no |

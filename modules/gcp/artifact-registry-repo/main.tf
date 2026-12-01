@@ -27,7 +27,7 @@ locals {
         keep_count = var.cleanup.keep_most_recent
       }
     },
-    var.cleanup.tagged_older_than_days == null ? {} : {
+    !var.cleanup.delete_old_tagged ? {} : {
       delete-old-tagged = {
         action     = "DELETE"
         tag_state  = "TAGGED"

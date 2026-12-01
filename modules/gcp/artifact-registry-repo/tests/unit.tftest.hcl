@@ -152,7 +152,7 @@ run "complete_configuration" {
     cleanup = {
       dry_run                  = true
       untagged_older_than_days = 2
-      tagged_older_than_days   = null
+      delete_old_tagged        = false
       keep_most_recent         = 25
     }
     access = {
@@ -185,7 +185,7 @@ run "complete_configuration" {
   }
   assert {
     condition     = length(google_artifact_registry_repository.this[0].cleanup_policies) == 2 && length([for p in google_artifact_registry_repository.this[0].cleanup_policies : p if p.id == "delete-old-tagged"]) == 0
-    error_message = "tagged_older_than_days = null must keep tagged images forever."
+    error_message = "delete_old_tagged = false must keep tagged images forever."
   }
   assert {
     condition     = length([for p in google_artifact_registry_repository.this[0].cleanup_policies : p if p.id == "delete-untagged" && p.condition[0].older_than == "172800s"]) == 1 && length([for p in google_artifact_registry_repository.this[0].cleanup_policies : p if p.id == "keep-most-recent" && p.most_recent_versions[0].keep_count == 25]) == 1

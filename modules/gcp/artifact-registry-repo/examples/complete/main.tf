@@ -21,6 +21,7 @@ module "images" {
     enabled                  = true
     dry_run                  = false
     untagged_older_than_days = 3
+    delete_old_tagged        = true
     tagged_older_than_days   = 90
     keep_most_recent         = 20
   }
