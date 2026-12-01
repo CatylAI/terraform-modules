@@ -32,6 +32,10 @@
       "component": "gcp-service-account",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/vpc-network": {
+      "component": "gcp-vpc-network",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/github/org-ruleset": {
       "component": "github-org-ruleset",
       "changelog-path": "CHANGELOG.md"
