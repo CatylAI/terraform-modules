@@ -54,6 +54,22 @@ else
   pass "a path that is not a module fails"
 fi
 
+# A backfill splits an older release tag with today's scripts: SOURCE_ROOT points at that checkout.
+old="$work/old-release"
+git -C "$repo" worktree add -q --detach "$old" HEAD
+rm -rf "$old/scripts" # claude-allow-rm-rf: a worktree this script created; the tag predates the scripts
+bare2="$work/mirror2.git"
+git init -q --bare "$bare2"
+out="$(MODULE_PATH="$module" MIRROR_REPO=terraform-google-gcs-bucket OWNER=acme SOURCE_SHA=0123abc \
+  SOURCE_ROOT="$old" MIRROR_REMOTE="$bare2" bash "$repo/scripts/push_mirror.sh")"
+git -C "$repo" worktree remove --force "$old"
+if git --git-dir="$bare2" rev-parse -q --verify "refs/tags/v${version}" >/dev/null &&
+  git --git-dir="$bare2" cat-file -e "main:modules/context/main.tf" 2>/dev/null; then
+  pass "SOURCE_ROOT publishes from a checkout without the scripts"
+else
+  fail "SOURCE_ROOT publish failed: $out"
+fi
+
 if ((failures)); then
   echo "push_mirror tests: ${failures} failed"
   exit 1
