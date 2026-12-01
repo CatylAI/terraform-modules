@@ -1,5 +1,6 @@
 # Opens one release PR per changed module and, when merged, tags <provider>-<name>-vX.Y.Z
-# (ADR-0001, module-standard MS-10).
+# (ADR-0001, module-standard MS-10). Each released module is then published to its read-only
+# registry mirror, terraform-<registry-provider>-<name>, with a plain vX.Y.Z tag (ADR-0018).
 name: release
 
 on:
@@ -15,8 +16,52 @@ jobs:
     permissions:
       contents: write
       pull-requests: write
+    outputs:
+      paths_released: ${{ steps.release.outputs.paths_released }}
     steps:
-      - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # Off until the repository variable MIRRORS_ENABLED is "true". Needs the mirror repositories and
+  # a GitHub App that can push to them: variable MIRROR_APP_ID, secret MIRROR_APP_PRIVATE_KEY.
+  mirror:
+    needs: release-please
+    if: vars.MIRRORS_ENABLED == 'true' && needs.release-please.outputs.paths_released != '[]' && needs.release-please.outputs.paths_released != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        path: ${{ fromJSON(needs.release-please.outputs.paths_released) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: target
+        env:
+          MODULE_PATH: ${{ matrix.path }}
+        run: python3 scripts/split_module.py --target "$MODULE_PATH" >> "$GITHUB_OUTPUT"
+
+      - id: token
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          app-id: ${{ vars.MIRROR_APP_ID }}
+          private-key: ${{ secrets.MIRROR_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ steps.target.outputs.repo }}
+          permission-contents: write
+
+      - name: Split and push
+        env:
+          MODULE_PATH: ${{ matrix.path }}
+          MIRROR_REPO: ${{ steps.target.outputs.repo }}
+          OWNER: ${{ github.repository_owner }}
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: bash scripts/push_mirror.sh
