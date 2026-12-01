@@ -20,6 +20,10 @@
       "component": "gcp-project-services",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/pubsub-topic": {
+      "component": "gcp-pubsub-topic",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/secret": {
       "component": "gcp-secret",
       "changelog-path": "CHANGELOG.md"
