@@ -183,7 +183,7 @@ run "outputs" {
     error_message = "subnet outputs must be keyed like var.subnets."
   }
   assert {
-    condition     = output.secondary_range_names == { gke = ["pods", "services"] }
+    condition     = keys(output.secondary_range_names) == ["gke"] && output.secondary_range_names["gke"] == tolist(["pods", "services"])
     error_message = "secondary_range_names must list each subnet's range names, sorted."
   }
   assert {
