@@ -196,6 +196,25 @@ run "complete_configuration" {
     condition     = contains(keys(google_pubsub_topic_iam_member.gcs_publisher), "uploads") && google_pubsub_topic_iam_member.gcs_publisher["uploads"].topic == "projects/acme-uat/topics/uploads"
     error_message = "the publisher grant must be keyed by the notification's name (known at plan), not by its topic id."
   }
+  assert {
+    condition     = google_storage_notification.this["uploads"].custom_attributes == null
+    error_message = "no custom attributes must reach the provider as null, not {}: the attribute forces replacement and the API stores null, so {} replaces adopted notifications."
+  }
+}
+
+run "notification_custom_attributes_pass_through" {
+  command = plan
+
+  variables {
+    notifications = {
+      uploads = { topic = "projects/acme-uat/topics/uploads", custom_attributes = { source = "gcs" } }
+    }
+  }
+
+  assert {
+    condition     = google_storage_notification.this["uploads"].custom_attributes == tomap({ source = "gcs" })
+    error_message = "given custom attributes must reach the provider unchanged."
+  }
 }
 
 run "public_access_with_justification" {

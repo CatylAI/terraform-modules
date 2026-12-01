@@ -166,7 +166,9 @@ resource "google_storage_notification" "this" {
   event_types        = each.value.event_types
   payload_format     = each.value.payload_format
   object_name_prefix = each.value.object_name_prefix
-  custom_attributes  = each.value.custom_attributes
+  # The API stores "no attributes" as null, and the attribute forces replacement, so an empty map
+  # goes to the provider as null; {} would replace every adopted notification on its first plan.
+  custom_attributes = length(each.value.custom_attributes) > 0 ? each.value.custom_attributes : null
 
   depends_on = [google_pubsub_topic_iam_member.gcs_publisher]
 }
