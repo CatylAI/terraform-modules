@@ -183,7 +183,7 @@ run "databases" {
     error_message = "collation must be passed through."
   }
   assert {
-    condition     = output.database_names == ["audit", "orders"]
+    condition     = output.database_names == tolist(["audit", "orders"])
     error_message = "database_names must list the databases, sorted."
   }
 }
@@ -220,7 +220,7 @@ run "iam_users" {
     error_message = "iam_user_names must map each key to its Postgres user name."
   }
   assert {
-    condition     = output.iam_members == ["group:dbas@example.com", "serviceAccount:orders-app@acme-uat.iam.gserviceaccount.com", "serviceAccount:orders-migrate@acme-uat.iam.gserviceaccount.com", "user:oncall@example.com"]
+    condition     = output.iam_members == tolist(["group:dbas@example.com", "serviceAccount:orders-app@acme-uat.iam.gserviceaccount.com", "serviceAccount:orders-migrate@acme-uat.iam.gserviceaccount.com", "user:oncall@example.com"])
     error_message = "iam_members must list the members, sorted."
   }
 }
@@ -260,7 +260,7 @@ run "disabled_creates_nothing" {
     error_message = "enabled = false must create nothing."
   }
   assert {
-    condition     = output.instance_name == null && output.connection_name == null && output.private_ip_address == null && output.self_link == null && output.database_names == [] && output.iam_user_names == {} && output.iam_members == []
+    condition     = output.instance_name == null && output.connection_name == null && output.private_ip_address == null && output.self_link == null && length(output.database_names) == 0 && length(output.iam_user_names) == 0 && length(output.iam_members) == 0
     error_message = "every output must be null or empty when disabled."
   }
 }
