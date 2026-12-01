@@ -8,6 +8,10 @@
   "bump-minor-pre-major": true,
   "bump-patch-for-minor-pre-major": false,
   "packages": {
+    "modules/gcp/artifact-registry-repo": {
+      "component": "gcp-artifact-registry-repo",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/gcs-bucket": {
       "component": "gcp-gcs-bucket",
       "changelog-path": "CHANGELOG.md"
