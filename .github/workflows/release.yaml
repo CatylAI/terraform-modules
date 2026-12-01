@@ -1,17 +1,21 @@
 # Opens one release PR per changed module and, when merged, tags <provider>-<name>-vX.Y.Z
 # (ADR-0001, module-standard MS-10). Each released module is then published to its read-only
 # registry mirror, terraform-<registry-provider>-<name>, with a plain vX.Y.Z tag (ADR-0018).
+# Run it by hand (workflow_dispatch) to backfill every released module's current version to its
+# mirror; publishing is idempotent, so a re-run changes nothing already published.
 name: release
 
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   release-please:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -25,11 +29,40 @@ jobs:
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
 
-  # Off until the repository variable MIRRORS_ENABLED is "true". Needs the mirror repositories and
-  # a GitHub App that can push to them: variable MIRROR_APP_ID, secret MIRROR_APP_PRIVATE_KEY.
-  mirror:
+  # The modules to publish: those just released (on push), or every released module at its
+  # current release tag (on workflow_dispatch).
+  targets:
     needs: release-please
-    if: vars.MIRRORS_ENABLED == 'true' && needs.release-please.outputs.paths_released != '[]' && needs.release-please.outputs.paths_released != ''
+    if: always() && vars.MIRRORS_ENABLED == 'true' && (github.event_name == 'workflow_dispatch' || needs.release-please.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.targets.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - id: targets
+        env:
+          EVENT: ${{ github.event_name }}
+          RELEASED: ${{ needs.release-please.outputs.paths_released }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [[ "$EVENT" == workflow_dispatch ]]; then
+            echo "matrix=$(python3 scripts/mirror_targets.py --all)" >> "$GITHUB_OUTPUT"
+          else
+            echo "matrix=$(python3 scripts/mirror_targets.py --released "$RELEASED" --sha "$SHA")" >> "$GITHUB_OUTPUT"
+          fi
+
+  # Off until the repository variable MIRRORS_ENABLED is "true". Needs the mirror repositories
+  # (CatylAI/github-org terraform/mirrors.tf) and a GitHub App that can push to them: variable
+  # MIRROR_APP_ID, secret MIRROR_APP_PRIVATE_KEY.
+  mirror:
+    needs: targets
+    if: always() && needs.targets.result == 'success' && needs.targets.outputs.matrix != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -37,16 +70,25 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        path: ${{ fromJSON(needs.release-please.outputs.paths_released) }}
+        include: ${{ fromJSON(needs.targets.outputs.matrix) }}
     steps:
+      # Scripts from the current commit; the module from its release ref, which may predate them.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
+          path: .release-src
           persist-credentials: false
 
       - id: target
         env:
           MODULE_PATH: ${{ matrix.path }}
-        run: python3 scripts/split_module.py --target "$MODULE_PATH" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "sha=$(git -C .release-src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          SPLIT_ROOT=.release-src python3 scripts/split_module.py --target ".release-src/$MODULE_PATH" >> "$GITHUB_OUTPUT"
 
       - id: token
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
@@ -63,5 +105,6 @@ jobs:
           MIRROR_REPO: ${{ steps.target.outputs.repo }}
           OWNER: ${{ github.repository_owner }}
           GH_TOKEN: ${{ steps.token.outputs.token }}
-          SOURCE_SHA: ${{ github.sha }}
+          SOURCE_ROOT: .release-src
+          SOURCE_SHA: ${{ steps.target.outputs.sha }}
         run: bash scripts/push_mirror.sh

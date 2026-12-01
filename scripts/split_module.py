@@ -23,6 +23,7 @@ and writes nothing outside <out-dir>.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import sys
@@ -163,9 +164,12 @@ def mirror_repo(module: Path, root: Path = ROOT) -> str:
 
 
 def main(argv: list[str]) -> int:
+    # SPLIT_ROOT points at another checkout of this repository, such as an older release tag
+    # checked out beside this one, so this splitter can split modules released before it existed.
+    root = Path(os.environ.get("SPLIT_ROOT") or ROOT)
     if len(argv) == 3 and argv[1] == "--target":
         try:
-            print(f"repo={mirror_repo(Path(argv[2]))}")
+            print(f"repo={mirror_repo(Path(argv[2]), root)}")
         except SplitError as exc:
             print(f"split_module: {exc}", file=sys.stderr)
             return 1
@@ -174,7 +178,7 @@ def main(argv: list[str]) -> int:
         print(__doc__, file=sys.stderr)
         return 64
     try:
-        print(split(Path(argv[1]), Path(argv[2]), argv[3]))
+        print(split(Path(argv[1]), Path(argv[2]), argv[3], root))
     except SplitError as exc:
         print(f"split_module: {exc}", file=sys.stderr)
         return 1
