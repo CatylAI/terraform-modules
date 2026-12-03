@@ -1,6 +1,7 @@
 {
   "modules/gcp/artifact-registry-repo": "0.0.0",
   "modules/gcp/bigquery-dataset": "0.0.0",
+  "modules/gcp/cloud-run-service": "0.0.0",
   "modules/gcp/cloud-sql-postgres": "0.0.0",
   "modules/gcp/gcs-bucket": "0.2.0",
   "modules/gcp/gke-cluster": "0.0.0",
