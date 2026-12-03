@@ -12,6 +12,10 @@
       "component": "gcp-artifact-registry-repo",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/bigquery-dataset": {
+      "component": "gcp-bigquery-dataset",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/cloud-sql-postgres": {
       "component": "gcp-cloud-sql-postgres",
       "changelog-path": "CHANGELOG.md"
