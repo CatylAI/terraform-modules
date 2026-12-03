@@ -141,6 +141,7 @@ step "fmt" fmt
 step "invariants" python3 scripts/check_invariants.py
 step "tf.sh tests" bash scripts/test_tf_sh.sh
 step "mirror split tests" python3 scripts/test_split_module.py
+step "mirror target tests" python3 scripts/test_mirror_targets.py
 step "mirror push tests" bash scripts/test_push_mirror.sh
 step "module validate + test" module_tests
 step "examples validate" examples_validate
