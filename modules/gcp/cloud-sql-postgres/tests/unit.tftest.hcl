@@ -89,6 +89,19 @@ run "iam_authentication_always_on" {
   }
 }
 
+run "break_glass_password_is_write_only" {
+  command = plan
+  variables {
+    break_glass_root_password         = "example-only-not-a-secret"
+    break_glass_version = 1
+  }
+
+  assert {
+    condition     = google_sql_database_instance.this[0].root_password_wo_version == 1 && google_sql_database_instance.this[0].root_password == null
+    error_message = "the break-glass password must go through root_password_wo, versioned, never root_password."
+  }
+}
+
 run "logging_flags_default" {
   command = plan
 
@@ -462,6 +475,12 @@ run "rejects_member_string_key" {
   command = plan
   variables { iam_users = { "user:oncall@example.com" = { member = "user:oncall@example.com" } } }
   expect_failures = [var.iam_users]
+}
+
+run "rejects_invalid_break_glass_version" {
+  command = plan
+  variables { break_glass_version = 0 }
+  expect_failures = [var.break_glass_version]
 }
 
 run "rejects_invalid_kms_key" {

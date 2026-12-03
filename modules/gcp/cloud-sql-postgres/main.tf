@@ -46,6 +46,9 @@ resource "google_sql_database_instance" "this" {
   deletion_policy     = local.deletion_policy
 
   # No root_password: the built-in postgres user has none and cannot log in with a password.
+  # The break-glass path sets one through the write-only argument, never stored (ADR-0006).
+  root_password_wo         = var.break_glass_root_password
+  root_password_wo_version = var.break_glass_version
 
   settings {
     tier                        = var.tier
