@@ -21,3 +21,12 @@ misconfigurations:
       GCS usage logs are an input (access_logging), off by default. Google recommends Cloud Audit
       Logs (Data Access) as the access record; enable those at the project or organisation level.
       examples/complete and the unit tests exercise the access-logging path.
+  - id: GCP-0061
+    paths:
+      - "**/modules/gcp/gke-cluster/main.tf"
+    statement: >-
+      Master authorized networks restrict the IP endpoints, which this module turns off
+      (control_plane_endpoints_config.ip_endpoints_config.enabled = false). The only way in is the
+      DNS-based endpoint, where IAM authenticates every request and allow_external_traffic is
+      false unless control_plane.external_access is enabled with an MS-5.3 justification; the
+      unit tests hold both.
