@@ -1,0 +1,135 @@
+# gcp/artifact-registry-repo
+
+One Docker-format Artifact Registry repository for container images, with bounded retention and
+the bindings that let named principals pull or push. It follows
+[the module standard](../../../docs/spec/module-standard.md).
+
+```hcl
+module "orders_images" {
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/artifact-registry-repo?ref=gcp-artifact-registry-repo-v0.1.0"
+
+  context    = local.context # tenant, environment, component, repo from the root
+  name       = "images"      # id: <tenant>-<environment>-<component>-images
+  project_id = var.project_id
+  location   = var.region
+
+  access = {
+    ci      = { role = "roles/artifactregistry.writer", members = { ci = module.ci_sa.member } }
+    runtime = { role = "roles/artifactregistry.reader", members = { nodes = module.nodes_sa.member } }
+  }
+}
+```
+
+Tag images as `${module.orders_images.registry_uri}/<image>:<tag>`.
+
+## Defaults, and how to override them
+
+| Setting | Default | Override (in the root's tfvars) |
+|---|---|---|
+| Format | Docker, standard repository | none. Other formats and remote or virtual repositories are out of scope until a consumer needs them (MS-1.5) |
+| Tags | immutable | `immutable_tags = false` |
+| Untagged images | deleted after 7 days | `cleanup = { untagged_older_than_days = 3 }` |
+| Tagged images | deleted after 180 days | `cleanup = { tagged_older_than_days = 90 }`, or `delete_old_tagged = false` to keep them forever |
+| Newest versions | the 10 newest versions of each image are always kept | `cleanup = { keep_most_recent = 25 }` |
+| Cleanup | on, deleting for real | `cleanup = { dry_run = true }` to report only, `enabled = false` to turn it off |
+| Encryption | Google-managed | `encryption = { kms_key_name = "projects/.../cryptoKeys/..." }`, a key in the repository's location. It cannot change after creation |
+| Access | nobody | `access = { <name> = { role, members } }`. `role` is `roles/artifactregistry.reader` or `roles/artifactregistry.writer`. Basic roles, `allUsers` and `allAuthenticatedUsers` are rejected |
+| Deletion | `deletion_policy = "PREVENT"` | `deletion_protection = { enabled = false }` for scratch environments |
+
+Cleanup policies act together: a KEEP policy wins over every DELETE policy, so the newest
+`keep_most_recent` versions of each image survive whatever the age rules match. Keep that count
+above the number of image versions running at once, including rollback targets.
+
+Every binding is additive: one IAM member per grant, never an authoritative policy or binding.
+
+A public repository is not offered. It would be an MS-5.3 opening, and no consumer needs one yet.
+
+## Naming
+
+The id is `<prefix>-<name>`, where the prefix is `context.name_prefix` or
+`<tenant>-<environment>-<component>`. Artifact Registry allows at most 63 characters of lowercase
+letters, digits and hyphens, starting with a letter and not ending with a hyphen. A precondition
+fails the plan otherwise. `name_override` is for adopting an existing repository only (below).
+
+## Cost shape
+
+Billed per GB stored per month, plus network egress when images leave the location (pulls from
+another region or the internet). Cleanup bounds storage. A multi-region location costs more per GB
+than a region, and pulls from inside that multi-region are free.
+
+## Adopting an existing repository
+
+Set `name_override` to the existing id, add a `moved` block (from a raw resource) or an `import`
+block, and require a plan that shows no changes (ADR-0013). Set `cleanup = { dry_run = true }` on
+the first apply, read what the policies would delete, then turn dry run off.
+
+```hcl
+moved {
+  from = google_artifact_registry_repository.orders
+  to   = module.orders_images.google_artifact_registry_repository.this[0]
+}
+```
+
+## Architecture Framework
+
+| Pillar | Default | Trade-off |
+|---|---|---|
+| Security | Immutable tags, so a deployed tag cannot be repointed; nobody can pull or push until an explicit `access` entry says so; no public access; roles limited to reader and writer | Repository administration needs a direct IAM grant in the root |
+| Reliability | `deletion_policy = "PREVENT"`; the newest 10 versions of each image are never cleaned up | Teardown takes a tfvars change first |
+| Cost optimization | Untagged images go after 7 days and tagged ones after 180, so storage stays bounded (MS-14.3) | An image older than 180 days and outside the newest 10 is deleted; raise `keep_most_recent` or set `delete_old_tagged = false` for long-lived pins |
+| Operational excellence | Id and labels derived from context; `dry_run` previews cleanup | None |
+| Performance | Pulls from inside the location are fastest; choose the location where the images run | A multi-region location trades a little latency for availability |
+| Sustainability | Cleanup removes images nobody can deploy | None |
+
+<!-- BEGIN_TF_DOCS -->
+## Requirements
+
+| Name | Version |
+| ---- | ------- |
+| terraform | >= 1.14, < 2.0 |
+| google | >= 8.3, < 9.0 |
+
+## Providers
+
+| Name | Version |
+| ---- | ------- |
+| google | >= 8.3, < 9.0 |
+
+## Modules
+
+| Name | Source | Version |
+| ---- | ------ | ------- |
+| context | ../../_internal/context | n/a |
+
+## Resources
+
+| Name | Type |
+| ---- | ---- |
+| [google_artifact_registry_repository.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/artifact_registry_repository) | resource |
+| [google_artifact_registry_repository_iam_member.access](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/artifact_registry_repository_iam_member) | resource |
+
+## Inputs
+
+| Name | Description | Type | Default | Required |
+| ---- | ----------- | ---- | ------- | :------: |
+| context | Who and where, supplied by the calling root: tenant, environment, component, repo, optional labels, allowed_environments and name_prefix (module-standard MS-3). | ```object({ tenant = string environment = string component = string repo = string labels = optional(map(string), {}) allowed_environments = optional(list(string)) name_prefix = optional(string) })``` | n/a | yes |
+| location | Region (e.g. us-east1) or multi-region (us, europe, asia) of the repository. Images are pulled from <location>-docker.pkg.dev. | `string` | n/a | yes |
+| name | Logical name of this repository, unique within the component. Kebab-case. The repository id is <prefix>-<name>, where prefix is context.name_prefix or <tenant>-<environment>-<component>; it must come to at most 63 characters. | `string` | n/a | yes |
+| project_id | Project that owns the repository. | `string` | n/a | yes |
+| access | Principals granted pull or push on this repository, keyed by a stable binding name. role is roles/artifactregistry.reader (pull) or roles/artifactregistry.writer (pull and push). Members are a map keyed by a stable member name, so a principal created in the same apply can be granted; each is an additive binding. Nobody is granted anything by default. Public principals are rejected. | ```map(object({ role = string members = map(string) }))``` | `{}` | no |
+| cleanup | Bounded retention (MS-14.3). Untagged images older than untagged_older_than_days are deleted. When delete_old_tagged is true, tagged images older than tagged_older_than_days are deleted, except the keep_most_recent newest versions of each image, which are always kept. delete_old_tagged = false keeps tagged images forever. dry_run = true reports what would be deleted and deletes nothing. enabled = false turns cleanup off. | ```object({ enabled = optional(bool, true) dry_run = optional(bool, false) untagged_older_than_days = optional(number, 7) delete_old_tagged = optional(bool, true) tagged_older_than_days = optional(number, 180) keep_most_recent = optional(number, 10) })``` | `{}` | no |
+| deletion_protection | When enabled, Terraform refuses to destroy the repository (deletion_policy PREVENT). Destroying a repository deletes every image in it. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
+| description | What the repository holds. Null leaves it unset. | `string` | `null` | no |
+| enabled | Set false to create nothing. Every output is then null. | `bool` | `true` | no |
+| encryption | Customer-managed encryption. Null kms_key_name uses Google-managed keys. The key must be in the repository's location. It cannot change after creation. | ```object({ kms_key_name = optional(string) })``` | `{}` | no |
+| immutable_tags | When true, a pushed tag cannot be moved to a different image, so a deployed tag always means the same bytes. | `bool` | `true` | no |
+| name_override | Verbatim repository id, only for adopting a repository that predates the naming convention (ADR-0013). Leave null for new repositories. | `string` | `null` | no |
+
+## Outputs
+
+| Name | Description |
+| ---- | ----------- |
+| id | Full resource name of the repository, projects/<project>/locations/<location>/repositories/<id>. Null when the module is disabled. |
+| registry_uri | Image reference prefix, <location>-docker.pkg.dev/<project>/<id>. Append /<image>:<tag>. Null when the module is disabled. |
+| repository_id | Short id of the repository. Null when the module is disabled. |
+<!-- END_TF_DOCS -->
