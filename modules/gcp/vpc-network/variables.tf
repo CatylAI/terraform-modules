@@ -53,7 +53,7 @@ variable "routing_mode" {
 }
 
 variable "subnets" {
-  description = "Subnets, keyed by a short kebab-case name: region, IPv4 cidr, and optional secondary ranges keyed by range name (for GKE pods and services). Private Google Access is always on. Flow logs are on, sampled at flow_logs_sampling (0-1); set it to 0 to turn them off for that subnet."
+  description = "Subnets, keyed by a short kebab-case name: region, IPv4 cidr, and optional secondary ranges keyed by range name (for GKE pods and services). A cidr or secondary range is either a fixed block (10.10.0.0/20) or a size alone (/20): a size reserves a free block of that size from ip_allocation.pool through a Google internal range, so ranges never need hand-planning and never overlap within the network. Private Google Access is always on. Flow logs are on, sampled at flow_logs_sampling (0-1); set it to 0 to turn them off for that subnet."
   type = map(object({
     region             = string
     cidr               = string
@@ -74,8 +74,10 @@ variable "subnets" {
   }
 
   validation {
-    condition     = alltrue(flatten([for s in values(var.subnets) : concat([can(cidrhost(s.cidr, 0)) && strcontains(s.cidr, ".")], [for r in values(s.secondary_ranges) : can(cidrhost(r, 0)) && strcontains(r, ".")])]))
-    error_message = "subnets cidr and secondary_ranges values must be IPv4 CIDR blocks, e.g. 10.0.0.0/20."
+    condition = alltrue(flatten([for s in values(var.subnets) : [for r in concat([s.cidr], values(s.secondary_ranges)) :
+      (can(cidrhost(r, 0)) && strcontains(r, ".")) || can(regex("^/(8|9|[12][0-9])$", r))
+    ]]))
+    error_message = "subnets cidr and secondary_ranges values must be an IPv4 CIDR block (10.0.0.0/20) or a size to allocate (/8 to /29)."
   }
 
   validation {
@@ -86,6 +88,21 @@ variable "subnets" {
   validation {
     condition     = alltrue([for s in values(var.subnets) : try(s.flow_logs_sampling >= 0 && s.flow_logs_sampling <= 1, false)])
     error_message = "subnets flow_logs_sampling must be from 0 (flow logs off) to 1."
+  }
+}
+
+variable "ip_allocation" {
+  description = "Where sized ranges (\"/20\") in var.subnets are allocated from. pool is the address space to search (one block per network keeps peered networks apart: 10.0.0.0/12 here, 10.16.0.0/12 in the next). exclude lists blocks to skip, such as on-premises or another VPC's ranges. Fixed blocks in var.subnets are excluded automatically."
+  type = object({
+    pool    = optional(string, "10.0.0.0/8")
+    exclude = optional(list(string), [])
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for r in concat([var.ip_allocation.pool], var.ip_allocation.exclude) : can(cidrhost(r, 0)) && strcontains(r, ".")])
+    error_message = "ip_allocation.pool and ip_allocation.exclude must be IPv4 CIDR blocks, e.g. 10.0.0.0/12."
   }
 }
 
