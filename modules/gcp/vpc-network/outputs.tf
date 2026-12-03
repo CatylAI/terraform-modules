@@ -23,6 +23,11 @@ output "subnet_self_links" {
   value       = { for key, s in google_compute_subnetwork.this : key => s.self_link }
 }
 
+output "subnet_cidrs" {
+  description = "Primary IPv4 block of each subnet, keyed like var.subnets, including blocks allocated from ip_allocation.pool (known after apply). Empty when the module is disabled."
+  value       = { for key, s in google_compute_subnetwork.this : key => s.ip_cidr_range }
+}
+
 output "secondary_range_names" {
   description = "Secondary range names per subnet, keyed like var.subnets, for GKE ip_allocation_policy. Empty when the module is disabled."
   value       = { for key, s in local.subnets : key => sort(keys(s.secondary_ranges)) }

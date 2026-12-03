@@ -8,6 +8,12 @@ mock_provider "google" {
       self_link = "https://www.googleapis.com/compute/v1/projects/acme-uat/global/networks/acme-uat-orders-main"
     }
   }
+  mock_resource "google_network_connectivity_internal_range" {
+    override_during = plan
+    defaults = {
+      id = "projects/acme-uat/locations/global/internalRanges/acme-uat-orders-main-gke"
+    }
+  }
   mock_resource "google_compute_address" {
     override_during = plan
     defaults = {
@@ -78,6 +84,90 @@ run "subnet_secure_defaults" {
   assert {
     condition     = google_compute_subnetwork.this["gke"].deletion_policy == "PREVENT" && length(google_compute_subnetwork.this["gke"].secondary_ip_range) == 0
     error_message = "subnets are deletion-protected and have no secondary ranges by default."
+  }
+}
+
+run "fixed_blocks_create_no_internal_ranges" {
+  command = plan
+  variables {
+    subnets = { gke = { region = "us-east1", cidr = "10.10.0.0/20", secondary_ranges = { pods = "10.20.0.0/16" } } }
+  }
+
+  assert {
+    condition     = length(google_network_connectivity_internal_range.auto) == 0
+    error_message = "fixed blocks must not reserve internal ranges."
+  }
+  assert {
+    condition     = google_compute_subnetwork.this["gke"].reserved_internal_range == null
+    error_message = "a fixed primary block must not reference an internal range."
+  }
+}
+
+run "sized_primary_range_is_allocated" {
+  command = plan
+  variables {
+    subnets = { gke = { region = "us-east1", cidr = "/20" } }
+  }
+
+  assert {
+    condition     = google_network_connectivity_internal_range.auto["gke"].name == "acme-uat-orders-main-gke" && google_network_connectivity_internal_range.auto["gke"].prefix_length == 20
+    error_message = "a sized primary range reserves an internal range named <network>-<key> of that size."
+  }
+  assert {
+    condition     = google_network_connectivity_internal_range.auto["gke"].usage == "FOR_VPC" && google_network_connectivity_internal_range.auto["gke"].peering == "FOR_SELF"
+    error_message = "the internal range must be for this VPC's own subnets."
+  }
+  assert {
+    condition     = google_network_connectivity_internal_range.auto["gke"].target_cidr_range == tolist(["10.0.0.0/8"]) && google_network_connectivity_internal_range.auto["gke"].exclude_cidr_ranges == null
+    error_message = "allocation searches 10.0.0.0/8 by default, with nothing excluded."
+  }
+  assert {
+    condition     = google_network_connectivity_internal_range.auto["gke"].allocation_options[0].allocation_strategy == "FIRST_SMALLEST_FITTING"
+    error_message = "allocation packs ranges with FIRST_SMALLEST_FITTING."
+  }
+  assert {
+    condition     = google_compute_subnetwork.this["gke"].reserved_internal_range == "networkconnectivity.googleapis.com/projects/acme-uat/locations/global/internalRanges/acme-uat-orders-main-gke"
+    error_message = "a sized subnet must take its block from the internal range."
+  }
+  assert {
+    condition     = google_network_connectivity_internal_range.auto["gke"].deletion_policy == "PREVENT" && google_network_connectivity_internal_range.auto["gke"].labels["module"] == "gcp-vpc-network"
+    error_message = "internal ranges are deletion-protected and labelled (MS-3.4)."
+  }
+}
+
+run "sized_secondary_ranges_exclude_fixed_blocks" {
+  command = plan
+  variables {
+    subnets = {
+      gke  = { region = "us-east1", cidr = "10.10.0.0/20", secondary_ranges = { pods = "/16", services = "10.30.0.0/20" } }
+      data = { region = "us-east1", cidr = "/24" }
+    }
+    ip_allocation = { pool = "10.0.0.0/12", exclude = ["10.15.0.0/16"] }
+  }
+
+  assert {
+    condition     = sort(keys(google_network_connectivity_internal_range.auto)) == sort(["data", "gke/pods"])
+    error_message = "only sized ranges reserve internal ranges, keyed <subnet> and <subnet>/<range>."
+  }
+  assert {
+    condition     = google_network_connectivity_internal_range.auto["gke/pods"].name == "acme-uat-orders-main-gke-pods" && google_network_connectivity_internal_range.auto["gke/pods"].prefix_length == 16
+    error_message = "a sized secondary range reserves <network>-<subnet>-<range> of that size."
+  }
+  assert {
+    condition     = google_network_connectivity_internal_range.auto["gke/pods"].target_cidr_range == tolist(["10.0.0.0/12"])
+    error_message = "ip_allocation.pool must be the search space."
+  }
+  assert {
+    condition     = toset(google_network_connectivity_internal_range.auto["data"].exclude_cidr_ranges) == toset(["10.15.0.0/16", "10.10.0.0/20", "10.30.0.0/20"])
+    error_message = "allocation must skip ip_allocation.exclude and every fixed block in var.subnets."
+  }
+  assert {
+    condition     = length([for r in google_compute_subnetwork.this["gke"].secondary_ip_range : r if r.range_name == "pods" && startswith(r.reserved_internal_range, "networkconnectivity.googleapis.com/")]) == 1
+    error_message = "a sized secondary range must take its block from its internal range."
+  }
+  assert {
+    condition     = length([for r in google_compute_subnetwork.this["gke"].secondary_ip_range : r if r.range_name == "services" && r.ip_cidr_range == "10.30.0.0/20" && r.reserved_internal_range == null]) == 1
+    error_message = "a fixed secondary range keeps its block."
   }
 }
 
@@ -190,6 +280,10 @@ run "outputs" {
     condition     = output.nat_address == null && output.private_services_range_name == null && output.private_services_connection_id == null
     error_message = "NAT and private services outputs are null when those are off."
   }
+  assert {
+    condition     = length(output.subnet_cidrs) == 1 && output.subnet_cidrs["gke"] == "10.10.0.0/20"
+    error_message = "subnet_cidrs must map each subnet to its primary block."
+  }
 }
 
 run "disabled_creates_nothing" {
@@ -207,7 +301,7 @@ run "disabled_creates_nothing" {
     error_message = "enabled = false must create nothing."
   }
   assert {
-    condition     = output.network_id == null && output.network_name == null && output.network_self_link == null && output.subnet_ids == {} && output.subnet_self_links == {} && output.secondary_range_names == {} && output.nat_address == null && output.private_services_range_name == null && output.private_services_connection_id == null
+    condition     = output.network_id == null && output.network_name == null && output.network_self_link == null && output.subnet_ids == {} && output.subnet_self_links == {} && output.subnet_cidrs == {} && output.secondary_range_names == {} && output.nat_address == null && output.private_services_range_name == null && output.private_services_connection_id == null
     error_message = "every output must be null or empty when disabled."
   }
 }
@@ -312,6 +406,24 @@ run "rejects_flow_logs_sampling_above_one" {
   command = plan
   variables { subnets = { gke = { region = "us-east1", cidr = "10.10.0.0/20", flow_logs_sampling = 2 } } }
   expect_failures = [var.subnets]
+}
+
+run "rejects_size_outside_range" {
+  command = plan
+  variables { subnets = { gke = { region = "us-east1", cidr = "/30" } } }
+  expect_failures = [var.subnets]
+}
+
+run "rejects_invalid_ip_allocation_pool" {
+  command = plan
+  variables { ip_allocation = { pool = "10.0.0.0" } }
+  expect_failures = [var.ip_allocation]
+}
+
+run "rejects_internal_range_name_too_long" {
+  command = plan
+  variables { subnets = { gke = { region = "us-east1", cidr = "10.10.0.0/20", secondary_ranges = { "a-secondary-range-name-that-is-much-too-long" = "/16" } } } }
+  expect_failures = [google_network_connectivity_internal_range.auto["gke/a-secondary-range-name-that-is-much-too-long"]]
 }
 
 run "rejects_nat_without_region" {

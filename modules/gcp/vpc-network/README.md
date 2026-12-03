@@ -1,7 +1,8 @@
 # gcp/vpc-network
 
 One custom-mode VPC network with its subnets, optional Cloud NAT through a reserved static address,
-and optional private services access for managed databases. It creates no firewall rules. It follows
+and optional private services access for managed databases. Subnet ranges can be fixed blocks or
+sizes that Google allocates from a pool, so no one hand-plans CIDRs. It creates no firewall rules. It follows
 [the module standard](../../../docs/spec/module-standard.md).
 
 ```hcl
@@ -15,10 +16,11 @@ module "network" {
   subnets = {
     gke = {
       region           = var.region
-      cidr             = "10.10.0.0/20"
-      secondary_ranges = { pods = "10.20.0.0/16", services = "10.30.0.0/20" }
+      cidr             = "/20" # a size: allocated from ip_allocation.pool
+      secondary_ranges = { pods = "/16", services = "/20" }
     }
   }
+  ip_allocation = { pool = "10.0.0.0/12" } # one block per network
 
   nat                     = { enabled = true, region = var.region }
   private_services_access = { enabled = true }
@@ -31,6 +33,8 @@ module "network" {
 |---|---|---|
 | Subnet mode | custom: no automatic subnets | none |
 | Subnets | none | `subnets = { <key> = { region, cidr, secondary_ranges } }`, named `<network>-<key>` |
+| Subnet ranges | as given | each `cidr` or secondary range is a fixed block (`10.10.0.0/20`) or a size (`/20`) allocated from `ip_allocation.pool` |
+| Allocation pool | `10.0.0.0/8`, nothing excluded | `ip_allocation = { pool = "10.16.0.0/12", exclude = ["10.200.0.0/16"] }` |
 | Private Google Access | on for every subnet | none |
 | Flow logs | on, 10% sampled, aggregated every 10 minutes | `flow_logs_sampling` per subnet (0-1); `0` turns them off for that subnet |
 | Routing | regional | `routing_mode = "GLOBAL"` |
@@ -39,8 +43,20 @@ module "network" {
 | Private services access | off | `private_services_access = { enabled = true }`: a /20 internal range peered with service networking. `prefix_length` 16-24 |
 | Deletion | `deletion_policy = "PREVENT"` on the network, subnets, NAT address and private services range and connection | `deletion_protection = { enabled = false }` for scratch environments; the peering is then removed on destroy |
 
-The module checks that every CIDR parses as IPv4. It does not check ranges against each other;
-the API rejects an overlap at apply.
+## IP allocation
+
+A size such as `/20` creates a Google [internal range](https://cloud.google.com/vpc/docs/internal-ranges)
+that finds a free block of that size in `ip_allocation.pool` (strategy `FIRST_SMALLEST_FITTING`),
+and the subnet or secondary range takes its block from it. Internal ranges never overlap within the
+network, and every fixed block in `var.subnets` is excluded from the search, so mixing fixed and sized
+ranges is safe. Each range is named `<network>-<subnet>` or `<network>-<subnet>-<range>` and is
+deletion-protected; `subnet_cidrs` reports the blocks allocated.
+
+Allocation is per network. Networks that peer, or that connect to on-premises, need disjoint pools
+(one `/12` per network is a simple plan) or the other side's blocks in `ip_allocation.exclude`.
+
+Fixed blocks are checked to parse as IPv4 and are not compared with each other: the API rejects an
+overlap between two fixed blocks at apply.
 
 ## Using it with other modules
 
@@ -85,7 +101,7 @@ moved {
 | Security | No automatic subnets, no ingress firewall rules, Private Google Access so workloads need no public address, egress through one known address | Every ingress path is a deliberate rule in the root |
 | Reliability | Deletion protection on every resource that would cut connectivity if lost | Teardown takes a tfvars change first |
 | Cost optimization | NAT and private services access off until needed; flow logs sampled and aggregated | Lower sampling means less detail in an investigation |
-| Operational excellence | Names and labels derived from context; outputs shaped for the GKE and Cloud SQL modules | Overlapping ranges surface at apply, not plan |
+| Operational excellence | Names and labels derived from context; sized ranges allocated by Google; outputs shaped for the GKE and Cloud SQL modules | Allocated blocks are known after apply, not at plan |
 | Performance | Regional routing keeps routes local | Cross-region designs need `routing_mode = "GLOBAL"` |
 | Sustainability | Nothing runs until a workload uses it | None |
 
@@ -119,6 +135,7 @@ moved {
 | [google_compute_router.nat](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_router) | resource |
 | [google_compute_router_nat.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_router_nat) | resource |
 | [google_compute_subnetwork.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/compute_subnetwork) | resource |
+| [google_network_connectivity_internal_range.auto](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/network_connectivity_internal_range) | resource |
 | [google_service_networking_connection.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/service_networking_connection) | resource |
 
 ## Inputs
@@ -130,11 +147,12 @@ moved {
 | project_id | Project that owns the network. | `string` | n/a | yes |
 | deletion_protection | When enabled, Terraform refuses to destroy the network, its subnets, the NAT address and the private services connection (deletion_policy PREVENT). Disabled, the private services peering is removed on destroy so the network can be deleted. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
 | enabled | Set false to create nothing. Every output is then null or empty. | `bool` | `true` | no |
+| ip_allocation | Where sized ranges ("/20") in var.subnets are allocated from. pool is the address space to search (one block per network keeps peered networks apart: 10.0.0.0/12 here, 10.16.0.0/12 in the next). exclude lists blocks to skip, such as on-premises or another VPC's ranges. Fixed blocks in var.subnets are excluded automatically. | ```object({ pool = optional(string, "10.0.0.0/8") exclude = optional(list(string), []) })``` | `{}` | no |
 | name_override | Verbatim network name, only for adopting a network that predates the naming convention (ADR-0013). Leave null for new networks. | `string` | `null` | no |
 | nat | Cloud NAT for outbound traffic from private workloads in one region. Off by default, because a NAT gateway is billed by the hour (MS-14.2). When enabled, every subnet range in that region is translated through one reserved static address, so the egress path keeps a stable identity for allowlists; static_address = false lets Google allocate addresses instead. Only errors are logged. | ```object({ enabled = optional(bool, false) region = optional(string) static_address = optional(bool, true) })``` | `{}` | no |
 | private_services_access | Private services access, for managed services that sit in Google's network with a private address only (Cloud SQL, Memorystore). Off by default. When enabled, the module reserves an internal range of /prefix_length (16-24) and peers it with servicenetworking.googleapis.com. | ```object({ enabled = optional(bool, false) prefix_length = optional(number, 20) })``` | `{}` | no |
 | routing_mode | REGIONAL (routers advertise only their region's subnets) or GLOBAL (all regions). | `string` | `"REGIONAL"` | no |
-| subnets | Subnets, keyed by a short kebab-case name: region, IPv4 cidr, and optional secondary ranges keyed by range name (for GKE pods and services). Private Google Access is always on. Flow logs are on, sampled at flow_logs_sampling (0-1); set it to 0 to turn them off for that subnet. | ```map(object({ region = string cidr = string secondary_ranges = optional(map(string), {}) flow_logs_sampling = optional(number, 0.1) }))``` | `{}` | no |
+| subnets | Subnets, keyed by a short kebab-case name: region, IPv4 cidr, and optional secondary ranges keyed by range name (for GKE pods and services). A cidr or secondary range is either a fixed block (10.10.0.0/20) or a size alone (/20): a size reserves a free block of that size from ip_allocation.pool through a Google internal range, so ranges never need hand-planning and never overlap within the network. Private Google Access is always on. Flow logs are on, sampled at flow_logs_sampling (0-1); set it to 0 to turn them off for that subnet. | ```map(object({ region = string cidr = string secondary_ranges = optional(map(string), {}) flow_logs_sampling = optional(number, 0.1) }))``` | `{}` | no |
 
 ## Outputs
 
@@ -147,6 +165,7 @@ moved {
 | private_services_connection_id | Id of the private services connection. Reference it (or depends_on the module) before creating a private-address Cloud SQL instance. Null when private services access is off. |
 | private_services_range_name | Name of the reserved private services range. Null when private services access is off. |
 | secondary_range_names | Secondary range names per subnet, keyed like var.subnets, for GKE ip_allocation_policy. Empty when the module is disabled. |
+| subnet_cidrs | Primary IPv4 block of each subnet, keyed like var.subnets, including blocks allocated from ip_allocation.pool (known after apply). Empty when the module is disabled. |
 | subnet_ids | Subnet ids, projects/<project>/regions/<region>/subnetworks/<name>, keyed like var.subnets. Empty when the module is disabled. |
 | subnet_self_links | Subnet self links, keyed like var.subnets. Empty when the module is disabled. |
 <!-- END_TF_DOCS -->
