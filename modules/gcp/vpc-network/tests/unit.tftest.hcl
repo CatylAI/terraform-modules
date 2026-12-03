@@ -146,7 +146,7 @@ run "sized_secondary_ranges_exclude_fixed_blocks" {
   }
 
   assert {
-    condition     = keys(google_network_connectivity_internal_range.auto) == tolist(["data", "gke/pods"])
+    condition     = sort(keys(google_network_connectivity_internal_range.auto)) == sort(["data", "gke/pods"])
     error_message = "only sized ranges reserve internal ranges, keyed <subnet> and <subnet>/<range>."
   }
   assert {
