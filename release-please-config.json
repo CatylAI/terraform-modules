@@ -16,6 +16,10 @@
       "component": "gcp-bigquery-dataset",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/cloud-run-service": {
+      "component": "gcp-cloud-run-service",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/cloud-sql-postgres": {
       "component": "gcp-cloud-sql-postgres",
       "changelog-path": "CHANGELOG.md"

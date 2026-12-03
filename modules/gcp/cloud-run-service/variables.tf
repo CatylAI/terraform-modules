@@ -1,0 +1,253 @@
+variable "context" {
+  description = "Who and where, supplied by the calling root: tenant, environment, component, repo, optional labels, allowed_environments and name_prefix (module-standard MS-3)."
+  type = object({
+    tenant               = string
+    environment          = string
+    component            = string
+    repo                 = string
+    labels               = optional(map(string), {})
+    allowed_environments = optional(list(string))
+    name_prefix          = optional(string)
+  })
+  nullable = false
+}
+
+variable "name" {
+  description = "Logical name of this service, unique within the component. Kebab-case. The service is <prefix>-<name>, where prefix is context.name_prefix or <tenant>-<environment>-<component>."
+  type        = string
+}
+
+variable "enabled" {
+  description = "Set false to create nothing. Every output is then null or empty."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
+variable "name_override" {
+  description = "Verbatim service name, only for adopting a service that predates the naming convention (ADR-0013). Leave null for new services."
+  type        = string
+  default     = null
+}
+
+variable "project_id" {
+  description = "Project that runs the service."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", var.project_id))
+    error_message = "project_id must be a GCP project id: 6-30 characters, lowercase letters, digits and hyphens, starting with a letter."
+  }
+}
+
+
+variable "region" {
+  description = "Region the service runs in, e.g. us-east1."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z]+-[a-z]+[0-9]+$", var.region))
+    error_message = "region must be a region name, e.g. us-east1."
+  }
+}
+
+variable "image" {
+  description = "Container image to run, pinned by digest (<registry>/<repo>/<image>@sha256:<digest>) or by tag. No default: the deploy pipeline supplies it."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z0-9.-]+(:[0-9]+)?/[^@:\\s]+(:[A-Za-z0-9_.-]+|@sha256:[0-9a-f]{64})$", var.image))
+    error_message = "image must be a full image reference with a tag or digest, e.g. us-east1-docker.pkg.dev/acme/apps/orders@sha256:<digest>."
+  }
+}
+
+variable "service_account" {
+  description = "Email of the service account the service runs as. Use a dedicated account with only the roles the service needs; without it, Cloud Run uses the Compute Engine default account, which usually holds Editor."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\\.iam\\.gserviceaccount\\.com$", var.service_account))
+    error_message = "service_account must be a user-managed service account email, <name>@<project>.iam.gserviceaccount.com."
+  }
+}
+
+variable "port" {
+  description = "Port the container listens on; Cloud Run passes it as PORT."
+  type        = number
+  default     = 8080
+  nullable    = false
+
+  validation {
+    condition     = var.port >= 1 && var.port <= 65535 && floor(var.port) == var.port
+    error_message = "port must be a whole number from 1 to 65535."
+  }
+}
+
+variable "resources" {
+  description = "Per-instance CPU and memory limits. cpu_idle true bills CPU only while a request is in flight; startup_cpu_boost adds CPU while an instance starts."
+  type = object({
+    cpu               = optional(string, "1")
+    memory            = optional(string, "512Mi")
+    cpu_idle          = optional(bool, true)
+    startup_cpu_boost = optional(bool, true)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = contains(["1", "2", "4", "6", "8"], var.resources.cpu) && can(regex("^[0-9]+(Mi|Gi)$", var.resources.memory))
+    error_message = "resources.cpu must be 1, 2, 4, 6 or 8, and resources.memory a size such as 512Mi or 2Gi."
+  }
+}
+
+variable "scaling" {
+  description = "Instance scaling. min_instances defaults to 0 (MS-14.2): nothing runs, or bills, while idle, at the cost of a cold start. max_instances bounds spend; concurrency is requests per instance."
+  type = object({
+    min_instances = optional(number, 0)
+    max_instances = optional(number, 10)
+    concurrency   = optional(number, 80)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = try(var.scaling.min_instances >= 0 && var.scaling.max_instances >= 1 && var.scaling.min_instances <= var.scaling.max_instances && var.scaling.concurrency >= 1 && var.scaling.concurrency <= 1000, false)
+    error_message = "scaling needs 0 <= min_instances <= max_instances, max_instances >= 1, and concurrency from 1 to 1000."
+  }
+}
+
+variable "env" {
+  description = "Plain environment variables, by name. Never put secret values here: use secret_env."
+  type        = map(string)
+  default     = {}
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for k in keys(var.env) : can(regex("^[A-Za-z_][A-Za-z0-9_]*$", k)) && k != "PORT"])
+    error_message = "env names must be environment variable names, and PORT is set by Cloud Run."
+  }
+}
+
+variable "secret_env" {
+  description = "Environment variables, each a Secret Manager reference read at instance start, by name: secret is the secret's ID or id (gcp/secret's secret_id output), version a version number or latest. The service account needs roles/secretmanager.secretAccessor on each secret (gcp/secret's access input)."
+  type = map(object({
+    secret  = string
+    version = optional(string, "latest")
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for k, v in var.secret_env : can(regex("^[A-Za-z_][A-Za-z0-9_]*$", k)) && (v.version == "latest" || can(regex("^[0-9]+$", v.version)))])
+    error_message = "secret_env names must be environment variable names, and version latest or a version number."
+  }
+}
+
+variable "probes" {
+  description = "Health checks. Startup waits for path_deep (dependencies reachable) before the instance takes traffic; liveness polls path and restarts an instance that stops answering."
+  type = object({
+    path      = optional(string, "/health")
+    path_deep = optional(string, "/health?deep=true")
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = startswith(var.probes.path, "/") && startswith(var.probes.path_deep, "/")
+    error_message = "probes paths must start with /."
+  }
+}
+
+variable "ingress" {
+  description = "Where requests may come from. Default: internal traffic and Google Cloud load balancers only. public opens the service to the internet: an MS-5.3 opening, so enabled = true requires a justification of at least 20 characters."
+  type = object({
+    public = optional(object({
+      enabled       = optional(bool, false)
+      justification = optional(string)
+    }), {})
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = !var.ingress.public.enabled || length(trimspace(coalesce(var.ingress.public.justification, ""))) >= 20
+    error_message = "ingress.public.enabled = true needs a justification of at least 20 characters (module-standard MS-5.3)."
+  }
+}
+
+variable "invokers" {
+  description = "Principals granted roles/run.invoker, keyed by a stable name (MS-2.6), so a principal created in the same apply can be granted. allUsers is rejected here: use unauthenticated."
+  type        = map(string)
+  default     = {}
+  nullable    = false
+
+  validation {
+    condition     = length(setintersection(values(var.invokers), ["allUsers", "allAuthenticatedUsers"])) == 0
+    error_message = "invokers must not name allUsers or allAuthenticatedUsers; use unauthenticated with a justification (module-standard MS-6.4)."
+  }
+}
+
+variable "unauthenticated" {
+  description = "Let anyone invoke the service without an identity token, for a public endpoint that authenticates requests itself (a webhook that verifies a signature). An MS-5.3 opening: enabled = true requires a justification of at least 20 characters, and only makes sense with ingress.public."
+  type = object({
+    enabled       = optional(bool, false)
+    justification = optional(string)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = !var.unauthenticated.enabled || length(trimspace(coalesce(var.unauthenticated.justification, ""))) >= 20
+    error_message = "unauthenticated.enabled = true needs a justification of at least 20 characters (module-standard MS-5.3)."
+  }
+}
+
+variable "vpc_access" {
+  description = "Direct VPC egress: route the service's outbound traffic to private ranges (or all traffic) through a subnet, to reach private Cloud SQL or internal services. Null: no VPC access."
+  type = object({
+    network    = string
+    subnetwork = string
+    egress     = optional(string, "PRIVATE_RANGES_ONLY")
+  })
+  default = null
+
+  validation {
+    condition     = var.vpc_access == null || try(contains(["PRIVATE_RANGES_ONLY", "ALL_TRAFFIC"], var.vpc_access.egress), false)
+    error_message = "vpc_access.egress must be PRIVATE_RANGES_ONLY or ALL_TRAFFIC."
+  }
+}
+
+variable "request_timeout_seconds" {
+  description = "Longest a request may run, 1 to 3600 seconds."
+  type        = number
+  default     = 60
+  nullable    = false
+
+  validation {
+    condition     = var.request_timeout_seconds >= 1 && var.request_timeout_seconds <= 3600 && floor(var.request_timeout_seconds) == var.request_timeout_seconds
+    error_message = "request_timeout_seconds must be a whole number from 1 to 3600."
+  }
+}
+
+variable "encryption" {
+  description = "Customer-managed encryption of the container image at rest: a Cloud KMS key in the service's region. Null uses Google-managed keys."
+  type = object({
+    kms_key_name = optional(string)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = var.encryption.kms_key_name == null || can(regex("^projects/[^/]+/locations/[^/]+/keyRings/[^/]+/cryptoKeys/[^/]+$", var.encryption.kms_key_name))
+    error_message = "encryption.kms_key_name must be projects/<p>/locations/<l>/keyRings/<r>/cryptoKeys/<k>."
+  }
+}
+
+variable "deletion_protection" {
+  description = "When enabled, Terraform refuses to destroy the service."
+  type = object({
+    enabled = optional(bool, true)
+  })
+  default  = {}
+  nullable = false
+}
