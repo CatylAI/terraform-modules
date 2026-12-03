@@ -44,7 +44,7 @@ resource "google_project_iam_member" "sql_client" {
 | Availability | `ZONAL` | `availability_type = "REGIONAL"` for production |
 | Network | private address in `network.id`; no public address; `ENCRYPTED_ONLY` | `network.allocated_ip_range` to pin a reserved range |
 | Connections | Auth Proxy or a Cloud SQL connector only | `require_connector = false` to allow direct TLS connections |
-| Authentication | `cloudsql.iam_authentication` on; no password users; no `postgres` password | none |
+| Authentication | `cloudsql.iam_authentication` on; no password users; no `postgres` password | break-glass only: `break_glass_root_password` (ephemeral, write-only) plus `break_glass_version` |
 | Users | none | `iam_users = { <key> = { member, database_roles } }` |
 | Databases | none | `databases = { <name> = { charset, collation } }`, UTF8 and `en_US.UTF8` by default |
 | Backups | daily at 03:00 UTC, 14 retained, point-in-time recovery with 7 days of logs, kept after the instance is deleted | `backup` |
@@ -66,6 +66,26 @@ keeps the full email. `iam_user_names` gives the name a client connects as. With
 that runs migrations, and leave application identities with roles the migrations grant. Removing a
 user from the map deletes it; PostgreSQL refuses while that user still owns objects, so reassign
 them first.
+
+## Break-glass root password
+
+If IAM authentication is unavailable in an outage, set `break_glass_root_password` from an ephemeral
+source and `break_glass_version = 1`, then apply. The value goes to the provider's
+write-only `root_password_wo` (google 7.13.0 and later) and is never in plan or state (ADR-0006).
+Afterwards, set the password back to null and rotate it by raising the version with a new value, or
+leave the version in place: removing the input does not clear the password on the server.
+
+```hcl
+ephemeral "google_secret_manager_secret_version" "pg_root" {
+  secret = "pg-break-glass"
+}
+
+module "postgres" {
+  # ...
+  break_glass_root_password = ephemeral.google_secret_manager_secret_version.pg_root.secret_data
+  break_glass_version       = 1
+}
+```
 
 ## Using it with other modules
 
@@ -151,6 +171,8 @@ import {
 | region | Region of the instance, e.g. us-east1. | `string` | n/a | yes |
 | availability_type | ZONAL (one zone) or REGIONAL (a standby in a second zone with automatic failover, about double the cost). Production roots set REGIONAL. | `string` | `"ZONAL"` | no |
 | backup | Automated daily backups and point-in-time recovery, on by default. start_time is HH:MM UTC. retained_backups counts daily backups (1-365). transaction_log_retention_days is 1-7 (1-35 on ENTERPRISE_PLUS). location stores backups in another region; null keeps the nearest multi-region. Backups are retained after the instance is deleted. | ```object({ enabled = optional(bool, true) start_time = optional(string, "03:00") retained_backups = optional(number, 14) point_in_time_recovery = optional(bool, true) transaction_log_retention_days = optional(number, 7) location = optional(string) })``` | `{}` | no |
+| break_glass_root_password | Break-glass only (ADR-0006): a password for the built-in postgres user, passed to the write-only root_password_wo argument (google provider 7.13.0 and later), so it never enters plan or state. Leave null in normal operation: logins are IAM users. Set it from an ephemeral source (an ephemeral Secret Manager read) for an outage where IAM authentication is unavailable, apply, then set it back to null and rotate. Changing the value takes effect only when break_glass_version changes. | `string` | `null` | no |
+| break_glass_version | Version of break_glass_root_password. Increase it to make Cloud SQL apply a new value; the provider cannot see the write-only value change. Null when no break-glass password is set. | `number` | `null` | no |
 | database_flags | PostgreSQL flags, by flag name, merged over the defaults: log_checkpoints, log_connections, log_disconnections and log_lock_waits on, and log_temp_files 0 (log every temporary file). cloudsql.iam_authentication is always on and cannot be set here. | `map(string)` | `{}` | no |
 | database_version | PostgreSQL major version, POSTGRES_14 to POSTGRES_18. | `string` | `"POSTGRES_17"` | no |
 | databases | Databases to create, keyed by database name. | ```map(object({ charset = optional(string, "UTF8") collation = optional(string, "en_US.UTF8") }))``` | `{}` | no |

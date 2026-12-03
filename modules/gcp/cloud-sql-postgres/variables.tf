@@ -276,6 +276,25 @@ variable "iam_users" {
   }
 }
 
+variable "break_glass_root_password" {
+  description = "Break-glass only (ADR-0006): a password for the built-in postgres user, passed to the write-only root_password_wo argument (google provider 7.13.0 and later), so it never enters plan or state. Leave null in normal operation: logins are IAM users. Set it from an ephemeral source (an ephemeral Secret Manager read) for an outage where IAM authentication is unavailable, apply, then set it back to null and rotate. Changing the value takes effect only when break_glass_version changes."
+  type        = string
+  default     = null
+  sensitive   = true
+  ephemeral   = true
+}
+
+variable "break_glass_version" {
+  description = "Version of break_glass_root_password. Increase it to make Cloud SQL apply a new value; the provider cannot see the write-only value change. Null when no break-glass password is set."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.break_glass_version == null || try(var.break_glass_version >= 1 && floor(var.break_glass_version) == var.break_glass_version, false)
+    error_message = "break_glass_version must be a whole number of 1 or more."
+  }
+}
+
 variable "encryption" {
   description = "Customer-managed encryption: the Cloud KMS key the instance is encrypted with, in the instance's region. Null uses Google-managed keys. The Cloud SQL service agent needs encrypter/decrypter on the key first."
   type = object({
