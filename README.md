@@ -18,21 +18,40 @@ tfvars. Every module follows one standard,
 
 ## Modules
 
-| Module | Purpose | Tag prefix |
-|---|---|---|
-| [`gcp/gcs-bucket`](modules/gcp/gcs-bucket) | Cloud Storage bucket: uniform access, public access prevention, versioning with bounded retention, soft delete, deletion protection | `gcp-gcs-bucket-v` |
+| Module | Purpose | Tag prefix | Registry mirror |
+|---|---|---|---|
+| [`gcp/gcs-bucket`](modules/gcp/gcs-bucket) | Cloud Storage bucket: uniform access, public access prevention, versioning with bounded retention, soft delete, deletion protection | `gcp-gcs-bucket-v` | `terraform-google-gcs-bucket` |
+| [`gcp/project-services`](modules/gcp/project-services) | Enables the APIs a project needs, and never disables one on removal | `gcp-project-services-v` | `terraform-google-project-services` |
+| [`gcp/service-account`](modules/gcp/service-account) | Service account, project roles and impersonation bindings; never a key | `gcp-service-account-v` | `terraform-google-service-account` |
+| [`github/org-ruleset`](modules/github/org-ruleset) | Organisation ruleset on branches or tags, blocking deletion and force pushes by default | `github-org-ruleset-v` | `terraform-github-org-ruleset` |
+| [`github/org-settings`](modules/github/org-settings) | Organisation settings and Actions permissions, every protection on, refusing destroy | `github-org-settings-v` | `terraform-github-org-settings` |
+| [`github/repository`](modules/github/repository) | Repository settings, default-branch rules, labels and Actions variables | `github-repository-v` | `terraform-github-repository` |
+| [`github/repository-environment`](modules/github/repository-environment) | Deployment environment that only named branches may deploy from, `main` by default | `github-repository-environment-v` | `terraform-github-repository-environment` |
 
-Each module is released on its own tag. Pin it:
+Each module is released on its own tag. Pin it from this repository:
 
 ```hcl
 module "uploads" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v0.2.0"
   # ...
 }
 ```
 
 Keep the `//` subdirectory form. Modules share `modules/_internal/context` by relative path, and
 that resolves only when the whole repository is the downloaded package.
+
+Once registry mirrors are enabled (ADR-0018), each release is also published to its read-only
+mirror, so the same module can be pinned with a version constraint:
+
+```hcl
+module "uploads" {
+  source  = "CatylAI/gcs-bucket/google"
+  version = "~> 0.2"
+  # ...
+}
+```
+
+Mirrors take no issues or pull requests. Changes happen here.
 
 ## Using them in a root
 
@@ -71,5 +90,9 @@ same change.
   platform library's contract, only locally when `PLATFORM_LIBS_DIR` is set (ADR-0002).
 - **Integration tests.** No sandbox project exists yet. The billing account is at its project
   limit.
+- **Registry mirrors.** The `mirror` job in `release.yaml` has not run. It stays off until the
+  mirror repositories, the App and `MIRRORS_ENABLED` exist (ADR-0018).
 - **Running the gate.** It has run on macOS (bash 3.2, Terraform 1.16.4). It has not run on the
   CI image.
+- **Agent review.** The `claude-review` workflow has not run. It stays off until the repository
+  variable `AGENT_ENABLED` and the secret `CLAUDE_CODE_OAUTH_TOKEN` are set (ADR-0017).

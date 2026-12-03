@@ -58,6 +58,15 @@ resource "github_repository_environment" "this" {
       custom_branch_policies = deployment_branch_policy.value.custom_branch_policies
     }
   }
+
+  # Admin bypass is set when the environment is created, and is not managed after that. A GitHub
+  # App installation token can't read can_admins_bypass (it always sees true), and an update made
+  # with one resets it to true. Without this, every CI apply through an App would plan a change
+  # and quietly turn admin bypass back on. Check it by hand with a user token
+  # (README, "Admin bypass"). Gate-enforced: scripts/check_invariants.py.
+  lifecycle {
+    ignore_changes = [can_admins_bypass]
+  }
 }
 
 resource "github_repository_environment_deployment_policy" "this" {

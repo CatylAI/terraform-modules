@@ -17,3 +17,4 @@ modules/**/.terraform.lock.hcl
 .DS_Store
 .ruff_cache/
 .gate-tmp/
+__pycache__/

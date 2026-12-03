@@ -320,6 +320,12 @@ REQUIRE_PREVENT_DESTROY = {
 }
 
 
+# Lifecycle settings terraform test can't assert either, required by name.
+REQUIRE_IGNORE_CHANGES = {
+    "modules/github/repository-environment": {"github_repository_environment": "can_admins_bypass"},
+}
+
+
 def check_prevent_destroy() -> None:
     for module, resource_types in REQUIRE_PREVENT_DESTROY.items():
         text = "".join(read(f) for f in tf_files(ROOT / module))
@@ -329,6 +335,12 @@ def check_prevent_destroy() -> None:
                 fail("MS-5.4", module, f"{rtype} not found")
             elif not all(re.search(r"\bprevent_destroy\s*=\s*true\b", b) for b in bodies):
                 fail("MS-5.4", module, f"{rtype} must keep a literal prevent_destroy = true (ADR-0011)")
+    for module, required in REQUIRE_IGNORE_CHANGES.items():
+        text = "".join(read(f) for f in tf_files(ROOT / module))
+        for rtype, attr in required.items():
+            bodies = [b for name, b in blocks(text, "resource") if name == rtype]
+            if not bodies or not all(re.search(rf"ignore_changes\s*=\s*\[[^\]]*\b{attr}\b", b) for b in bodies):
+                fail("lifecycle", module, f"{rtype} must keep ignore_changes = [{attr}] (see the comment in main.tf)")
 
 
 def check_release_config() -> None:

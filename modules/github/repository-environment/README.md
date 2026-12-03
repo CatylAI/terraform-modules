@@ -135,6 +135,20 @@ The module sends `prevent_self_review = false` when there are no reviewers, whic
 reports for an environment without them. A live wait timer has no input here, so it shows as a
 change to remove.
 
+## Admin bypass
+
+`admin_bypass` is applied when the environment is created, and Terraform ignores it after that.
+GitHub App installation tokens, which CI commonly applies with, can't read
+`can_admins_bypass` (they always see `true`), and an update sent with one resets it to `true`.
+Managing it on every apply would therefore plan a change each time and quietly turn admin bypass
+back on.
+
+To change it later, or to confirm it, use a user token:
+
+```bash
+gh api repos/<owner>/<repo>/environments/<name> --jq .can_admins_bypass
+```
+
 ## Architecture Framework
 
 | Pillar | Default | Trade-off |
@@ -182,7 +196,7 @@ change to remove.
 | environment_name | The GitHub environment's own name, used verbatim (for example production). Workflows reference it in `environment:`. It is unrelated to the environment in context, which no module reads (MS-3.5, ADR-0016). GitHub treats environment names case-insensitively. | `string` | n/a | yes |
 | name | Logical name of this instance, unique within the component. Kebab-case. It identifies the module call (for example orders-production) and is not sent to GitHub; the environment is named by environment_name. | `string` | n/a | yes |
 | repository | Name of the existing repository that owns the environment, without the owner (orders-service, not acme/orders-service). The owner is the provider's. | `string` | n/a | yes |
-| admin_bypass | Whether repository administrators can bypass the environment's protection rules. Off by default. | ```object({ enabled = optional(bool, false) })``` | `{}` | no |
+| admin_bypass | Whether admins may bypass the environment's protection rules. Set when the environment is created, then not managed: a GitHub App token can't read it and its updates reset it to true (README, Admin bypass). Default off. | ```object({ enabled = optional(bool, false) })``` | `{}` | no |
 | deployment_branch_policy | Which refs may deploy. The default allows only the branch named main. branches and tags are name patterns (GitHub's 'selected branches and tags'). protected_branches = true instead allows branches with classic branch protection, and requires branches = [] and tags = []. With protected_branches = false and no patterns, any ref may deploy. Without reviewers, only explicit branch names are accepted: no protected_branches, no wildcards (*, ?, [) and no tags, so the environment is never left open. | ```object({ protected_branches = optional(bool, false) branches = optional(set(string), ["main"]) tags = optional(set(string), []) })``` | `{}` | no |
 | enabled | Set false to create nothing. Every output is then null. | `bool` | `true` | no |
 | reviewers | Required reviewers, as numeric GitHub user and team ids. One approval releases the job, and the person who triggered it cannot approve it (self-review is always blocked when reviewers are set). At most six users and teams in total. On GitHub Free, Pro and Team, required reviewers work only in public repositories; leave this empty on a private repository and rely on the default policy, which deploys only from explicitly named branches (main), with approval at the pull request that changes them. | ```object({ users = optional(set(number), []) teams = optional(set(number), []) })``` | `{}` | no |

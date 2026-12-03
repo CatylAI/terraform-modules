@@ -109,7 +109,7 @@ variable "deployment_branch_policy" {
 }
 
 variable "admin_bypass" {
-  description = "Whether repository administrators can bypass the environment's protection rules. Off by default."
+  description = "Whether admins may bypass the environment's protection rules. Set when the environment is created, then not managed: a GitHub App token can't read it and its updates reset it to true (README, Admin bypass). Default off."
   type = object({
     enabled = optional(bool, false)
   })
