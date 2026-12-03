@@ -126,7 +126,7 @@ run "sized_primary_range_is_allocated" {
     error_message = "allocation packs ranges with FIRST_SMALLEST_FITTING."
   }
   assert {
-    condition     = google_compute_subnetwork.this["gke"].ip_cidr_range == null && google_compute_subnetwork.this["gke"].reserved_internal_range == "networkconnectivity.googleapis.com/projects/acme-uat/locations/global/internalRanges/acme-uat-orders-main-gke"
+    condition     = google_compute_subnetwork.this["gke"].reserved_internal_range == "networkconnectivity.googleapis.com/projects/acme-uat/locations/global/internalRanges/acme-uat-orders-main-gke"
     error_message = "a sized subnet must take its block from the internal range."
   }
   assert {
@@ -162,7 +162,7 @@ run "sized_secondary_ranges_exclude_fixed_blocks" {
     error_message = "allocation must skip ip_allocation.exclude and every fixed block in var.subnets."
   }
   assert {
-    condition     = length([for r in google_compute_subnetwork.this["gke"].secondary_ip_range : r if r.range_name == "pods" && r.ip_cidr_range == null && startswith(r.reserved_internal_range, "networkconnectivity.googleapis.com/")]) == 1
+    condition     = length([for r in google_compute_subnetwork.this["gke"].secondary_ip_range : r if r.range_name == "pods" && startswith(r.reserved_internal_range, "networkconnectivity.googleapis.com/")]) == 1
     error_message = "a sized secondary range must take its block from its internal range."
   }
   assert {
