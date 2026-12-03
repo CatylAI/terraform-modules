@@ -24,6 +24,10 @@
       "component": "gcp-gcs-bucket",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/gke-cluster": {
+      "component": "gcp-gke-cluster",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/project-services": {
       "component": "gcp-project-services",
       "changelog-path": "CHANGELOG.md"
