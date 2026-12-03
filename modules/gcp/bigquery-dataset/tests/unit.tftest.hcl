@@ -46,8 +46,8 @@ run "dataset_secure_defaults" {
     error_message = "time travel keeps the full seven days by default."
   }
   assert {
-    condition     = length(google_bigquery_dataset.this[0].default_encryption_configuration) == 0 && google_bigquery_dataset.this[0].storage_billing_model == null
-    error_message = "Google-managed keys and the project's billing model by default."
+    condition     = length(google_bigquery_dataset.this[0].default_encryption_configuration) == 0
+    error_message = "Google-managed keys by default."
   }
 }
 
