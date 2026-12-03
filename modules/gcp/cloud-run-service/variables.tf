@@ -170,7 +170,7 @@ variable "ingress" {
   nullable = false
 
   validation {
-    condition     = !var.ingress.public.enabled || length(trimspace(coalesce(var.ingress.public.justification, ""))) >= 20
+    condition     = !var.ingress.public.enabled || try(length(trimspace(var.ingress.public.justification)), 0) >= 20
     error_message = "ingress.public.enabled = true needs a justification of at least 20 characters (module-standard MS-5.3)."
   }
 }
@@ -197,7 +197,7 @@ variable "unauthenticated" {
   nullable = false
 
   validation {
-    condition     = !var.unauthenticated.enabled || length(trimspace(coalesce(var.unauthenticated.justification, ""))) >= 20
+    condition     = !var.unauthenticated.enabled || try(length(trimspace(var.unauthenticated.justification)), 0) >= 20
     error_message = "unauthenticated.enabled = true needs a justification of at least 20 characters (module-standard MS-5.3)."
   }
 }
