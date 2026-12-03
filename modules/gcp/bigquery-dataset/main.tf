@@ -46,7 +46,7 @@ resource "google_bigquery_dataset" "this" {
 
   lifecycle {
     precondition {
-      condition     = can(regex("^[A-Za-z0-9_]{1,1024}$", local.dataset_id))
+      condition     = can(regex("^[A-Za-z0-9_]+$", local.dataset_id)) && length(local.dataset_id) <= 1024
       error_message = "The dataset ID must be 1 to 1024 letters, digits and underscores. When adopting an existing dataset, set name_override to its ID (ADR-0013)."
     }
   }
