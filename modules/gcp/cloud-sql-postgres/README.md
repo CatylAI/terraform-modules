@@ -82,8 +82,8 @@ ephemeral "google_secret_manager_secret_version" "pg_root" {
 
 module "postgres" {
   # ...
-  break_glass_root_password         = ephemeral.google_secret_manager_secret_version.pg_root.secret_data
-  break_glass_version = 1
+  break_glass_root_password = ephemeral.google_secret_manager_secret_version.pg_root.secret_data
+  break_glass_version       = 1
 }
 ```
 

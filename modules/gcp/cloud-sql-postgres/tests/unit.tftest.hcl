@@ -92,12 +92,12 @@ run "iam_authentication_always_on" {
 run "break_glass_password_is_write_only" {
   command = plan
   variables {
-    break_glass_root_password         = "example-only-not-a-secret"
-    break_glass_version = 1
+    break_glass_root_password = "example-only-not-a-secret"
+    break_glass_version       = 1
   }
 
   assert {
-    condition     = google_sql_database_instance.this[0].root_password_wo_version == 1 && google_sql_database_instance.this[0].root_password == null
+    condition     = tostring(google_sql_database_instance.this[0].root_password_wo_version) == "1" && google_sql_database_instance.this[0].root_password == null
     error_message = "the break-glass password must go through root_password_wo, versioned, never root_password."
   }
 }
