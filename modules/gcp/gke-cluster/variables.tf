@@ -126,7 +126,7 @@ variable "control_plane" {
   nullable = false
 
   validation {
-    condition     = !var.control_plane.external_access.enabled || length(trimspace(coalesce(var.control_plane.external_access.justification, ""))) >= 20
+    condition     = !var.control_plane.external_access.enabled || try(length(trimspace(var.control_plane.external_access.justification)), 0) >= 20
     error_message = "control_plane.external_access.enabled = true needs a justification of at least 20 characters (module-standard MS-5.3)."
   }
 }
