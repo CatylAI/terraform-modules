@@ -24,6 +24,6 @@ output "provider_names" {
 }
 
 output "principal_sets" {
-  description = "IAM member prefix per custom attribute mapped by any provider, keyed by the attribute name without 'attribute.': principalSet://iam.googleapis.com/<pool_name>/attribute.<name>/. Append the attribute value to get a member: the repository entry followed by acme/app matches that one repository. google.* mappings get no entry."
+  description = "IAM member prefix per custom attribute mapped by any provider, keyed by the attribute name without 'attribute.': principalSet://iam.googleapis.com/<pool_name>/attribute.<name>/. Append the attribute value to get a member: the repository_id entry followed by a repository's numeric id (gh api repos/<owner>/<repo> --jq .id) matches that one repository and survives a rename or transfer; grant by repository_id, not by the repository name. google.* mappings get no entry."
   value       = { for a in(local.pool_name == null ? [] : local.custom_attributes) : a => "principalSet://iam.googleapis.com/${local.pool_name}/attribute.${a}/" }
 }

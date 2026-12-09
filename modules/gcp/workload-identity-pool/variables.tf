@@ -51,8 +51,11 @@ variable "oidc_providers" {
       jwks_json            the issuer's public JWKS, for an issuer Google cannot reach (a private cluster)
       disabled             stops new token exchanges without deleting the provider
     A GitHub Actions issuer (https://token.actions.githubusercontent.com, or an enterprise issuer
-    under it) must map attribute.repository_owner_id and reference assertion.repository_owner_id
-    in its condition, so trust is pinned to the immutable numeric owner id.
+    under it) must map attribute.repository_owner_id to assertion.repository_owner_id and
+    attribute.repository_id to assertion.repository_id, and its condition must have
+    assertion.repository_owner_id == '<numeric id>' as a top-level conjunct: no top-level || or
+    ?:, so no other clause can widen it. Trust is then pinned to immutable numeric ids, and IAM
+    grants name a repository as attribute.repository_id/<id>, which survives a rename.
   EOT
   type = map(object({
     issuer_uri          = string
@@ -84,17 +87,40 @@ variable "oidc_providers" {
     error_message = "oidc_providers attribute_mapping keys must be google.<name> or attribute.<name>, where a custom name is 1-100 characters of [a-z0-9_]."
   }
 
-  # The GitHub guard. It matches the public issuer and any enterprise issuer under it
-  # (https://token.actions.githubusercontent.com/<enterprise>), which carry the same claims. It is
-  # a textual check: it proves the condition names the owner id, not that the expression is sound.
+  # The GitHub guards. They match the public issuer and any enterprise issuer under it
+  # (https://token.actions.githubusercontent.com/<enterprise>), which carry the same claims.
   validation {
     condition = alltrue([for p in values(var.oidc_providers) :
       !can(regex("^https://token\\.actions\\.githubusercontent\\.com(/|$)", lower(p.issuer_uri))) || (
-        can(regex("assertion\\.repository_owner_id\\b", p.attribute_condition)) &&
-        contains(keys(p.attribute_mapping), "attribute.repository_owner_id")
+        can(regex("^\\s*assertion\\.repository_owner_id\\s*$", lookup(p.attribute_mapping, "attribute.repository_owner_id", ""))) &&
+        can(regex("^\\s*assertion\\.repository_id\\s*$", lookup(p.attribute_mapping, "attribute.repository_id", "")))
       )
     ])
-    error_message = "oidc_providers on the GitHub Actions issuer must reference assertion.repository_owner_id in attribute_condition and map attribute.repository_owner_id; the numeric owner id survives a rename, an owner name does not."
+    error_message = "oidc_providers on the GitHub Actions issuer must map attribute.repository_owner_id = assertion.repository_owner_id and attribute.repository_id = assertion.repository_id; numeric ids survive a rename, owner and repository names do not."
+  }
+
+  # A textual check of the condition's shape: the owner-id comparison is a top-level conjunct, and
+  # nothing at top level (||, ?:) can widen it. The condition is reduced to its top level first:
+  # digit-only string literals become <numN>, every other literal <str>, and parenthesised groups
+  # (innermost first, eight levels) <grp>. Escaped quotes inside literals are not handled; a
+  # condition that needs them fails the guard rather than slipping past it. It proves the shape,
+  # not that the rest of the expression is sound.
+  validation {
+    condition = alltrue([for p in values(var.oidc_providers) :
+      !can(regex("^https://token\\.actions\\.githubusercontent\\.com(/|$)", lower(p.issuer_uri))) || try(
+        can(regex("assertion\\.repository_owner_id\\s*==\\s*['\"][0-9]+['\"]", p.attribute_condition)) &&
+        # The one-element for binds the reduced condition to top.
+        alltrue([for top in [
+          replace(replace(replace(replace(replace(replace(replace(replace(replace(replace(p.attribute_condition, "/'([0-9]+)'|\"([0-9]+)\"/", "<num$1$2>"), "/'[^']*'|\"[^\"]*\"/", "<str>"),
+            "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>"),
+          "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>")
+          ] : can(regex("^(.*&&)?\\s*assertion\\.repository_owner_id\\s*==\\s*<num[0-9]+>\\s*(&&.*)?$", top)) &&
+          !strcontains(top, "||") && !strcontains(top, "?") && !strcontains(top, "(")
+        ]),
+        false
+      )
+    ])
+    error_message = "oidc_providers on the GitHub Actions issuer must have assertion.repository_owner_id == '<numeric id>' in attribute_condition as a top-level conjunct (joined by && only), with no top-level || or ?: and at most 8 levels of parentheses."
   }
 
   validation {

@@ -32,6 +32,7 @@ variables {
         "google.subject"                = "assertion.sub"
         "attribute.repository"          = "assertion.repository"
         "attribute.repository_owner_id" = "assertion.repository_owner_id"
+        "attribute.repository_id"       = "assertion.repository_id"
       }
       attribute_condition = "assertion.repository_owner_id == '123456789'"
     }
@@ -149,13 +150,14 @@ run "outputs_match_documented_format" {
   assert {
     condition = output.principal_sets == {
       repository          = "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/acme-uat-platform-ci/attribute.repository/"
+      repository_id       = "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/acme-uat-platform-ci/attribute.repository_id/"
       repository_owner_id = "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/acme-uat-platform-ci/attribute.repository_owner_id/"
     }
     error_message = "principal_sets must hold principalSet://iam.googleapis.com/<pool name>/attribute.<name>/ for each mapped custom attribute, and nothing for google.* keys."
   }
   assert {
-    condition     = "${output.principal_sets["repository"]}acme/app" == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/acme-uat-platform-ci/attribute.repository/acme/app"
-    error_message = "appending a value to a principal_sets entry must give a valid IAM member."
+    condition     = "${output.principal_sets["repository_id"]}987654321" == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/acme-uat-platform-ci/attribute.repository_id/987654321"
+    error_message = "appending a repository id to the repository_id entry must give a valid IAM member, the rename-proof way to grant one repository."
   }
 }
 
@@ -169,6 +171,7 @@ run "github_and_kubernetes_in_one_pool" {
           "google.subject"                = "assertion.sub"
           "attribute.repository"          = "assertion.repository"
           "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
         }
         attribute_condition = "assertion.repository_owner_id == '123456789' && assertion.repository == 'acme/app'"
       }
@@ -199,7 +202,7 @@ run "github_and_kubernetes_in_one_pool" {
     error_message = "jwks_json must be passed through for an issuer Google cannot reach."
   }
   assert {
-    condition     = toset(keys(output.principal_sets)) == toset(["repository", "repository_owner_id", "namespace", "service_account"])
+    condition     = toset(keys(output.principal_sets)) == toset(["repository", "repository_id", "repository_owner_id", "namespace", "service_account"])
     error_message = "principal_sets must cover the custom attributes of every provider in the pool."
   }
 }
@@ -227,6 +230,7 @@ run "provider_can_be_disabled" {
         attribute_mapping = {
           "google.subject"                = "assertion.sub"
           "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
         }
         attribute_condition = "assertion.repository_owner_id == '123456789'"
         disabled            = true
@@ -249,6 +253,7 @@ run "github_enterprise_issuer_gets_the_guard" {
         attribute_mapping = {
           "google.subject"                = "assertion.sub"
           "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
         }
         attribute_condition = "assertion.repository == 'acme/app'"
       }
@@ -295,6 +300,7 @@ run "rejects_github_condition_without_owner_id" {
           "google.subject"                = "assertion.sub"
           "attribute.repository"          = "assertion.repository"
           "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
         }
         attribute_condition = "assertion.repository == 'acme/app'"
       }
@@ -310,8 +316,326 @@ run "rejects_github_mapping_without_owner_id" {
       github = {
         issuer_uri = "https://token.actions.githubusercontent.com"
         attribute_mapping = {
-          "google.subject"       = "assertion.sub"
-          "attribute.repository" = "assertion.repository"
+          "google.subject"          = "assertion.sub"
+          "attribute.repository"    = "assertion.repository"
+          "attribute.repository_id" = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123456789'"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "accepts_owner_id_with_nested_or" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123456789' && (assertion.ref == 'refs/heads/main' || assertion.ref.startsWith('refs/tags/'))"
+      }
+    }
+  }
+
+  assert {
+    condition     = length(google_iam_workload_identity_pool_provider.this) == 1
+    error_message = "an || inside parentheses, under a top-level owner-id conjunct, must be accepted."
+  }
+}
+
+run "accepts_owner_id_later_conjunct" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_id == '987654321' && assertion.repository_owner_id == \"123456789\""
+      }
+    }
+  }
+
+  assert {
+    condition     = length(google_iam_workload_identity_pool_provider.this) == 1
+    error_message = "the owner-id check may be any top-level conjunct, in either quote style."
+  }
+}
+
+run "accepts_or_inside_string_literal" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123456789' && assertion.workflow_ref.endsWith('||(?')"
+      }
+    }
+  }
+
+  assert {
+    condition     = length(google_iam_workload_identity_pool_provider.this) == 1
+    error_message = "operators inside string literals are not operators."
+  }
+}
+
+run "rejects_owner_id_not_equal" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id != '123'"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_owner_id_or_true" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123' || true"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_or_before_owner_id" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "true || assertion.repository_owner_id == '123'"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_owner_id_inside_parenthesised_or" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "(assertion.repository_owner_id == '123' || true)"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_owner_id_and_then_or" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123' && assertion.ref == 'refs/heads/main' || true"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_owner_id_ternary" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123' && true ? true : true"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_negated_owner_id" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "!(assertion.repository_owner_id == '123')"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_owner_id_as_name" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == 'acme'"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_owner_id_unquoted" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == 123"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_owner_id_in_list" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id in ['123', '456']"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_owner_id_compared_then_extended" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123' + '4'"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_github_mapping_without_repository_id" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123456789'"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_github_repository_id_mapped_to_name" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner_id"
+          "attribute.repository_id"       = "assertion.repository"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123456789'"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+run "rejects_github_owner_id_mapped_to_name" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"                = "assertion.sub"
+          "attribute.repository_owner_id" = "assertion.repository_owner"
+          "attribute.repository_id"       = "assertion.repository_id"
         }
         attribute_condition = "assertion.repository_owner_id == '123456789'"
       }

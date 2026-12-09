@@ -17,8 +17,8 @@ module "wif" {
       issuer_uri = "https://token.actions.githubusercontent.com"
       attribute_mapping = {
         "google.subject"                = "assertion.sub"
-        "attribute.repository"          = "assertion.repository"
         "attribute.repository_owner_id" = "assertion.repository_owner_id"
+        "attribute.repository_id"       = "assertion.repository_id"
       }
       attribute_condition = "assertion.repository_owner_id == '123456789'"
     }
@@ -33,7 +33,7 @@ so it is stable and human-chosen (MS-2.6). One pool serves several issuers. Two 
 
 | Issuer | `issuer_uri` | Typical mapping | Typical condition |
 |---|---|---|---|
-| GitHub Actions | `https://token.actions.githubusercontent.com` | `google.subject`, `attribute.repository`, `attribute.repository_owner_id` | `assertion.repository_owner_id == '<owner id>'` |
+| GitHub Actions | `https://token.actions.githubusercontent.com` | `google.subject`, `attribute.repository_owner_id`, `attribute.repository_id` (both required) | `assertion.repository_owner_id == '<owner id>'`, optionally `&& ...` |
 | Kubernetes or k3s | the cluster's service-account issuer | `google.subject`, `attribute.namespace`, `attribute.service_account` | `assertion['kubernetes.io']['namespace'] == '<namespace>'` |
 
 A cluster whose issuer Google cannot reach (a private API server) sets `jwks_json` to the
@@ -45,7 +45,7 @@ secret.
 | Setting | Default | Override (in the root's tfvars) |
 |---|---|---|
 | Attribute condition | none: required and non-empty | none (invariant). A provider without a condition trusts every subject on its issuer |
-| GitHub owner guard | on for the GitHub Actions issuer | none (invariant). The condition must reference `assertion.repository_owner_id` and the mapping must map `attribute.repository_owner_id` |
+| GitHub owner guard | on for the GitHub Actions issuer | none (invariant). The mapping must map `attribute.repository_owner_id` and `attribute.repository_id` to their claims, and the condition must have `assertion.repository_owner_id == '<numeric id>'` as a top-level conjunct |
 | Issuer | required | must be `https://`, with no query or fragment |
 | `google.subject` mapping | required | none; the API requires it for OIDC providers |
 | Allowed audiences | empty: the token audience must be the provider's own resource name | `allowed_audiences = ["..."]`, at most 10 |
@@ -54,10 +54,31 @@ secret.
 | Provider deletion | unprotected: removing a provider from the map deletes it | none; use `disabled = true` for an immediate stop that keeps the provider |
 
 The GitHub guard applies to `https://token.actions.githubusercontent.com` and to any enterprise
-issuer under it. It pins trust to the owner's numeric id, which survives a rename; an owner name
-can be released and claimed by someone else. The guard is a textual check: it proves the condition
-names the owner id, not that the expression is correct. Find the id with
-`gh api orgs/<org> --jq .id` (or `users/<user>`).
+issuer under it. It pins trust to numeric ids, which survive a rename; an owner or repository name
+can be released and claimed by someone else. It requires:
+
+- `attribute.repository_owner_id = "assertion.repository_owner_id"` and
+  `attribute.repository_id = "assertion.repository_id"` in the mapping, so IAM grants can name a
+  repository by id
+- `assertion.repository_owner_id == '<numeric id>'` in the condition, as a top-level conjunct:
+  joined to the rest only by `&&`
+- no top-level `||` or `?:`, which could make the owner check optional; an `||` inside parentheses,
+  under the owner-id conjunct, is fine
+- at most eight levels of parentheses
+
+Accepted:
+
+```text
+assertion.repository_owner_id == '123456789'
+assertion.repository_owner_id == '123456789' && (assertion.ref == 'refs/heads/main' || assertion.ref.startsWith('refs/tags/'))
+```
+
+Rejected: `assertion.repository_owner_id != '123'`, `assertion.repository_owner_id == '123' || true`,
+`(assertion.repository_owner_id == '123' || true)`, and a name such as `== 'acme'`.
+
+The guard is a textual check of the expression's shape. It proves the owner-id comparison cannot be
+bypassed at the top level, not that the rest of the condition is what you meant. Find the ids with
+`gh api orgs/<org> --jq .id` (or `users/<user>`) and `gh api repos/<owner>/<repo> --jq .id`.
 
 ## Outputs for CI and IAM
 
@@ -76,11 +97,15 @@ provider. Each value ends in `/`; append the attribute's value to get a member:
 principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/<pool-id>/attribute.<name>/
 ```
 
+Grant a repository by its numeric id (`gh api repos/<owner>/<repo> --jq .id`), not its name:
+`attribute.repository_id/<id>` survives a rename or transfer, while `attribute.repository/<owner>/<repo>`
+would match whoever next creates a repository with that name.
+
 ```hcl
 resource "google_service_account_iam_member" "deployer" {
   service_account_id = google_service_account.deployer.name
   role               = "roles/iam.workloadIdentityUser"
-  member             = "${module.wif.principal_sets["repository"]}acme/app"
+  member             = "${module.wif.principal_sets["repository_id"]}987654321" # repository id
 }
 ```
 
@@ -120,7 +145,7 @@ exchanges are refused at the next apply.
 
 | Pillar | Default | Trade-off |
 |---|---|---|
-| Security | Short-lived federated tokens instead of keys; a required, non-empty condition per provider; GitHub trust pinned to the immutable owner id; https issuers only | Removing a provider is unprotected, on purpose, so trust can always be revoked |
+| Security | Short-lived federated tokens instead of keys; a required, non-empty condition per provider; GitHub trust pinned to the immutable owner id as an unbypassable top-level conjunct; repository grants by immutable id; https issuers only | Removing a provider is unprotected, on purpose, so trust can always be revoked |
 | Reliability | `deletion_policy = "PREVENT"` on the pool, held in state | Teardown takes a tfvars change (`deletion_protection.enabled = false`) and an apply before the destroy, which review sees |
 | Cost optimization | Nothing is billed | None |
 | Operational excellence | Pool id from context; providers keyed by stable ids; outputs shaped for CI and IAM bindings | Pools have no labels, so the context labels are not applied |
@@ -160,7 +185,7 @@ exchanges are refused at the next apply.
 | ---- | ----------- | ---- | ------- | :------: |
 | context | Who and where, supplied by the calling root: tenant, environment, component, repo, optional labels, allowed_environments and name_prefix (module-standard MS-3). | ```object({ tenant = string environment = string component = string repo = string labels = optional(map(string), {}) allowed_environments = optional(list(string)) name_prefix = optional(string) })``` | n/a | yes |
 | name | Logical name of this pool, unique within the component. Kebab-case. The pool id is <prefix>-<name>, where prefix is context.name_prefix or <tenant>-<environment>-<component>; the API limits it to 4-32 characters. | `string` | n/a | yes |
-| oidc_providers | OIDC providers in the pool, keyed by provider id (4-32 characters of [a-z0-9-], not starting with gcp-). Each provider takes:   issuer_uri           https URL of the token issuer   attribute_mapping    Google attribute => CEL expression; must map google.subject   attribute_condition  CEL expression every token must satisfy; required and non-empty   allowed_audiences    accepted aud values (at most 10); empty means the provider's own resource name   jwks_json            the issuer's public JWKS, for an issuer Google cannot reach (a private cluster)   disabled             stops new token exchanges without deleting the provider A GitHub Actions issuer (https://token.actions.githubusercontent.com, or an enterprise issuer under it) must map attribute.repository_owner_id and reference assertion.repository_owner_id in its condition, so trust is pinned to the immutable numeric owner id. | ```map(object({ issuer_uri = string attribute_mapping = map(string) attribute_condition = string allowed_audiences = optional(list(string), []) jwks_json = optional(string) disabled = optional(bool, false) }))``` | n/a | yes |
+| oidc_providers | OIDC providers in the pool, keyed by provider id (4-32 characters of [a-z0-9-], not starting with gcp-). Each provider takes:   issuer_uri           https URL of the token issuer   attribute_mapping    Google attribute => CEL expression; must map google.subject   attribute_condition  CEL expression every token must satisfy; required and non-empty   allowed_audiences    accepted aud values (at most 10); empty means the provider's own resource name   jwks_json            the issuer's public JWKS, for an issuer Google cannot reach (a private cluster)   disabled             stops new token exchanges without deleting the provider A GitHub Actions issuer (https://token.actions.githubusercontent.com, or an enterprise issuer under it) must map attribute.repository_owner_id to assertion.repository_owner_id and attribute.repository_id to assertion.repository_id, and its condition must have assertion.repository_owner_id == '<numeric id>' as a top-level conjunct: no top-level \|\| or ?:, so no other clause can widen it. Trust is then pinned to immutable numeric ids, and IAM grants name a repository as attribute.repository_id/<id>, which survives a rename. | ```map(object({ issuer_uri = string attribute_mapping = map(string) attribute_condition = string allowed_audiences = optional(list(string), []) jwks_json = optional(string) disabled = optional(bool, false) }))``` | n/a | yes |
 | project_id | Project that owns the pool. | `string` | n/a | yes |
 | deletion_protection | When enabled, Terraform refuses to destroy the pool (deletion_policy PREVENT). Providers are never protected, so revoking trust is never blocked; set a provider's disabled for an immediate stop. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
 | enabled | Set false to create nothing. Every output is then null. | `bool` | `true` | no |
@@ -172,6 +197,6 @@ exchanges are refused at the next apply.
 | ---- | ----------- |
 | pool_id | Short pool id (the last segment of pool_name). Null when the module is disabled. |
 | pool_name | Full resource name of the pool: projects/<project-number>/locations/global/workloadIdentityPools/<pool-id>. Null when the module is disabled. |
-| principal_sets | IAM member prefix per custom attribute mapped by any provider, keyed by the attribute name without 'attribute.': principalSet://iam.googleapis.com/<pool_name>/attribute.<name>/. Append the attribute value to get a member: the repository entry followed by acme/app matches that one repository. google.* mappings get no entry. |
+| principal_sets | IAM member prefix per custom attribute mapped by any provider, keyed by the attribute name without 'attribute.': principalSet://iam.googleapis.com/<pool_name>/attribute.<name>/. Append the attribute value to get a member: the repository_id entry followed by a repository's numeric id (gh api repos/<owner>/<repo> --jq .id) matches that one repository and survives a rename or transfer; grant by repository_id, not by the repository name. google.* mappings get no entry. |
 | provider_names | Full resource name of each provider, keyed like var.oidc_providers: projects/<project-number>/locations/global/workloadIdentityPools/<pool-id>/providers/<key>. This is the value CI takes as workload_identity_provider. |
 <!-- END_TF_DOCS -->

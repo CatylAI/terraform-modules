@@ -18,8 +18,8 @@ module "wif" {
       issuer_uri = "https://token.actions.githubusercontent.com"
       attribute_mapping = {
         "google.subject"                = "assertion.sub"
-        "attribute.repository"          = "assertion.repository"
         "attribute.repository_owner_id" = "assertion.repository_owner_id"
+        "attribute.repository_id"       = "assertion.repository_id"
       }
       # 123456789 stands for the GitHub owner's numeric id (gh api orgs/<org> --jq .id).
       attribute_condition = "assertion.repository_owner_id == '123456789'"
