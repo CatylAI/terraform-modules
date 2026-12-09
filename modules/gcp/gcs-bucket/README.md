@@ -10,7 +10,7 @@ module "uploads" {
   context    = local.context # tenant, environment, component, repo from the root
   name       = "uploads"     # bucket: <tenant>-<environment>-<component>-uploads
   project_id = var.project_id
-  location   = var.bucket_location
+  location   = var.bucket_location # a region, e.g. US-EAST1: data spans its zones (MS-5.5)
 }
 ```
 
@@ -39,12 +39,18 @@ defaults. The two cost guards are ordinary lifecycle rules under the reserved ke
 
 You pay for stored bytes by storage class, operations, and egress. Nothing is reserved. Cost
 grows with data and traffic, not with time: noncurrent versions, soft-deleted objects and
-abandoned uploads all expire by default (module-standard MS-14). To reach growth scale, change
-inputs; the module call stays the same:
+abandoned uploads all expire by default (module-standard MS-14). A regional `location` is the
+default path: the bucket's data is stored redundantly across the zones of that region, which meets
+the two-zone default (MS-5.5, ADR-0021) at the regional price. To reach growth scale, change inputs;
+the module call stays the same:
 
-- `location` multi-region or dual-region for availability
 - CMEK
 - `autoclass` or `lifecycle_rules` to tier cold data
+
+A dual-region or multi-region `location` is not part of the default path. It costs more per GB and
+adds replication charges, and it is chosen only for a residency requirement or a cross-region
+disaster-recovery objective, when scale and demand warrant it (ADR-0021). `location` cannot change
+after creation, so that choice means a new bucket and a copy.
 
 ## Adopting an existing bucket
 
@@ -66,7 +72,7 @@ moved {
 | Reliability | Versioning, soft delete, `deletion_policy = "PREVENT"` | 30-day noncurrent expiry bounds how far back a restore can reach; raise it for longer recovery |
 | Cost optimization | Labels on every bucket; noncurrent and multipart expiry on by default; lifecycle rules and Autoclass available | Autoclass is off, because its management fee only pays off on mixed access patterns |
 | Operational excellence | Name and labels derived from context; one input shape across modules | None |
-| Performance | Location is a required input, so data sits where the workload is | None |
+| Performance | Location is a required input, so data sits where the workload is; a region keeps it next to regional compute | A region alone does not survive a regional outage; that takes a dual-region bucket, a capacity choice (ADR-0021) |
 | Sustainability | Lifecycle expiry keeps no data longer than its rule allows | None |
 
 <!-- BEGIN_TF_DOCS -->
@@ -104,7 +110,7 @@ moved {
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | context | Who and where, supplied by the calling root: tenant, environment, component, repo, optional labels, allowed_environments and name_prefix (module-standard MS-3). | ```object({ tenant = string environment = string component = string repo = string labels = optional(map(string), {}) allowed_environments = optional(list(string)) name_prefix = optional(string) })``` | n/a | yes |
-| location | Bucket location in upper case, e.g. US-EAST1, US or a dual-region. Required: it differs per deployment and cannot be changed later. | `string` | n/a | yes |
+| location | Bucket location in upper case. Use a region, e.g. US-EAST1: its data spans the region's zones (MS-5.5). A dual-region or multi-region (e.g. US) is only for a residency requirement or cross-region disaster recovery, not the default path (ADR-0021). Required: it differs per deployment and cannot be changed later. | `string` | n/a | yes |
 | name | Logical name of this bucket, unique within the component. Kebab-case. The bucket is named <prefix>-<name>, where prefix is context.name_prefix or <tenant>-<environment>-<component>. | `string` | n/a | yes |
 | project_id | Project that owns the bucket. | `string` | n/a | yes |
 | access_logging | GCS usage and storage logs delivered to another bucket. Off by default: Cloud Audit Logs (Data Access) are the recommended access record. Turn this on when you need GCS usage logs specifically. | ```object({ log_bucket = optional(string) log_object_prefix = optional(string) })``` | `{}` | no |
