@@ -153,10 +153,13 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   on. There is no knob for an invariant (MS-6).
 - **MS-5.3** A dangerous but legitimate opening needs an object whose `enabled = true` is
   accepted only with a `justification` of at least 20 characters, enforced by validation. A
-  public bucket and a public ingress are the two known cases. The justification is written into
-  the resource's description where the resource has one. Where it has none (a GCS bucket), the
-  module sets a `public-access=true` label so the opening is findable, and the justification
-  stays in the root's tfvars, where review sees it. **[test]**
+  public bucket and a public ingress are the known GCP cases. On GitHub, a ruleset bypass actor
+  with `bypass_mode = "always"`, an organisation ruleset not enforced as `active`, and environment
+  admin bypass are openings too (ADR-0023). The justification is written into the resource's
+  description where the resource has one. Where it has none (a GCS bucket), the module sets a
+  `public-access=true` label so the opening is findable, and the justification stays in the
+  root's tfvars, where review sees it. GitHub rulesets and environments have neither a
+  description nor labels, so their justification stays in the root's tfvars. **[test]**
 - **MS-5.4** `lifecycle.prevent_destroy` must be a literal; Terraform cannot drive it from a
   variable. Modules therefore protect data with provider-native settings, which a variable *can*
   drive, defaulted on (ADR-0011):
