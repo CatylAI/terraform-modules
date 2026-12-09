@@ -1,8 +1,8 @@
 # ADR-0024: GKE clusters are reached through the IAM-authorized DNS-based endpoint by default
 
-Status: Proposed
-Decided by: pending sign-off in the implementing change (direction: "all modules enforce best
-practice security defaults", recorded in ADR-0022)
+Status: Accepted
+Decided by: Shawn LoPresto, 2026-12-09, by delegation ("make the best long term decision that aligns
+with our goals"; direction: "all modules enforce best practice security defaults")
 
 ## Context
 

@@ -38,4 +38,4 @@
 | [0020](0020-unauthenticated-via-invoker-iam-disabled.md) | Unauthenticated Cloud Run turns the invoker check off instead of granting allUsers | Accepted |
 | [0021](0021-two-zones-by-default.md) | Redundancy across zones is a safety default; a second region is capacity | Accepted |
 | [0022](0022-binary-authorization-by-default.md) | Compute modules enforce the project's Binary Authorization policy by default | Accepted |
-| [0024](0024-gke-dns-endpoint-access.md) | GKE clusters are reached through the IAM-authorized DNS-based endpoint by default | Proposed |
+| [0024](0024-gke-dns-endpoint-access.md) | GKE clusters are reached through the IAM-authorized DNS-based endpoint by default | Accepted |
