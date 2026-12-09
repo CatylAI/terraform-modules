@@ -32,10 +32,12 @@ resource "google_container_cluster" "this" {
     enable_private_nodes = true
   }
 
-  # Only the DNS-based endpoint: IAM-gated, no IP allowlists to keep current.
+  # Only the DNS-based endpoint (ADR-0024): IAM authorizes every request, no IP allowlists to keep
+  # current. allow_external_traffic is the switch for user traffic over that endpoint; off, with the
+  # IP endpoints off too, no user could reach the control plane at all.
   control_plane_endpoints_config {
     dns_endpoint_config {
-      allow_external_traffic = var.control_plane.external_access.enabled
+      allow_external_traffic = var.control_plane.dns_access.enabled
     }
     ip_endpoints_config {
       enabled = false
@@ -55,7 +57,23 @@ resource "google_container_cluster" "this" {
   }
 
   logging_config {
-    enable_components = ["SYSTEM_COMPONENTS", "WORKLOADS"]
+    enable_components = ["SYSTEM_COMPONENTS", "APISERVER", "WORKLOADS"]
+  }
+
+  # Enforce the project's Binary Authorization policy (ADR-0022). The policy lives in the project's
+  # root; the deprecated enabled attribute is not used.
+  binary_authorization {
+    evaluation_mode = var.binary_authorization.enabled ? "PROJECT_SINGLETON_POLICY_ENFORCE" : "DISABLED"
+  }
+
+  # Kubernetes security posture: configuration auditing of workloads, findings in the security
+  # posture dashboard. Pinned rather than left to the API default. GKE's workload vulnerability
+  # scanning is pinned off: Google deprecated its standard tier in July 2024 (shutdown scheduled
+  # for July 2025) and its advanced tier in June 2025. Image scanning belongs on the registry
+  # (Artifact Analysis), before an image reaches the cluster.
+  security_posture_config {
+    mode               = "BASIC"
+    vulnerability_mode = "VULNERABILITY_DISABLED"
   }
 
   cluster_autoscaling {
