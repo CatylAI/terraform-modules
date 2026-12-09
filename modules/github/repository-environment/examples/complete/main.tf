@@ -36,7 +36,9 @@ module "environment" {
     tags     = ["v*"]
   }
 
-  admin_bypass = { enabled = false }
+  # Off by default. Turning it on is an opening (MS-5.3) and needs a justification of 20+
+  # characters. It is set at creation and then ignored; verify it with a user token (README).
+  admin_bypass = { enabled = false, justification = null }
 
   variables = {
     DEPLOY_REGION = "us-east1"

@@ -221,3 +221,49 @@ run "rejects_same_repository_under_two_keys" {
   }
   expect_failures = [var.repositories]
 }
+
+run "authoritative_is_off_by_default" {
+  command = plan
+
+  assert {
+    condition     = var.authoritative.enabled == false && length(github_app_installation_repositories.this) == 0
+    error_message = "the authoritative list must be off by default, so repositories attached elsewhere are left alone."
+  }
+  assert {
+    condition     = length(github_app_installation_repository.this) == 2
+    error_message = "the default mode must attach each repository additively."
+  }
+}
+
+run "authoritative_mode_owns_the_whole_list" {
+  command = apply
+  variables {
+    authoritative = { enabled = true }
+  }
+
+  assert {
+    condition     = length(github_app_installation_repository.this) == 0 && length(github_app_installation_repositories.this) == 1
+    error_message = "authoritative mode must replace the per-repository attachments with one authoritative list."
+  }
+  assert {
+    condition     = github_app_installation_repositories.this[0].installation_id == "12345678" && github_app_installation_repositories.this[0].selected_repositories == toset(["orders-service", "billing-api"])
+    error_message = "the authoritative list must carry the installation id and exactly the listed repositories."
+  }
+  assert {
+    condition     = output.repositories == { orders = "orders-service", billing = "billing-api" }
+    error_message = "repositories must export the listed repositories, keyed as given, in authoritative mode too."
+  }
+}
+
+run "authoritative_mode_disabled_creates_nothing" {
+  command = plan
+  variables {
+    enabled       = false
+    authoritative = { enabled = true }
+  }
+
+  assert {
+    condition     = length(github_app_installation_repositories.this) == 0 && length(github_app_installation_repository.this) == 0 && output.repositories == null
+    error_message = "enabled = false must create nothing in authoritative mode as well."
+  }
+}
