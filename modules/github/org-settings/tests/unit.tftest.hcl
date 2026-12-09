@@ -11,7 +11,16 @@ mock_provider "github" {
       id = "acme"
     }
   }
+  mock_data "github_organization" {
+    defaults = {
+      two_factor_requirement_enabled = true
+    }
+  }
 }
+
+# The two-factor check reads the organisation by the owner's login, which the Actions permissions
+# resource computes. A plan that creates that resource defers the read to apply, and terraform test
+# fails a plan run whose check is unknown, so runs that reach the check apply against the mock.
 
 variables {
   context = {
@@ -25,15 +34,15 @@ variables {
 }
 
 run "secure_defaults" {
-  command = plan
+  command = apply
 
   assert {
     condition     = github_organization_settings.this[0].billing_email == "billing@example.com"
     error_message = "billing_email must be passed through."
   }
   assert {
-    condition     = github_organization_settings.this[0].default_repository_permission == "read"
-    error_message = "members must get read, not write, on every repository by default."
+    condition     = github_organization_settings.this[0].default_repository_permission == "none"
+    error_message = "members must get no base permission on repositories by default; access comes from teams and direct grants (ADR-0023)."
   }
   assert {
     condition     = github_organization_settings.this[0].members_can_create_public_repositories == false
@@ -63,9 +72,9 @@ run "secure_defaults" {
     condition = (
       github_organization_settings.this[0].has_organization_projects == true &&
       github_organization_settings.this[0].has_repository_projects == true &&
-      github_organization_settings.this[0].web_commit_signoff_required == false
+      github_organization_settings.this[0].web_commit_signoff_required == true
     )
-    error_message = "projects must default on and web commit sign-off off."
+    error_message = "projects must default on and web commit sign-off must be required (ADR-0023)."
   }
   assert {
     condition = (
@@ -110,10 +119,10 @@ run "secure_defaults" {
     condition = (
       length(github_actions_organization_permissions.this[0].allowed_actions_config) == 1 &&
       github_actions_organization_permissions.this[0].allowed_actions_config[0].github_owned_allowed == true &&
-      github_actions_organization_permissions.this[0].allowed_actions_config[0].verified_allowed == true &&
+      github_actions_organization_permissions.this[0].allowed_actions_config[0].verified_allowed == false &&
       length(github_actions_organization_permissions.this[0].allowed_actions_config[0].patterns_allowed) == 0
     )
-    error_message = "the selected actions must be GitHub-owned and verified-creator actions, with no extra patterns, by default."
+    error_message = "the selected actions must be GitHub-owned only by default: no verified-creator actions and no extra patterns (ADR-0023)."
   }
   assert {
     # The attribute is computed, so a null in config plans as unknown; the input default is what
@@ -131,10 +140,24 @@ run "secure_defaults" {
   }
 }
 
+run "warns_when_two_factor_is_not_required" {
+  command = apply
+
+  override_data {
+    target = data.github_organization.this
+    values = {
+      two_factor_requirement_enabled = false
+    }
+  }
+
+  # A check failure is a warning on a real plan; terraform test reports it here, so expect it.
+  expect_failures = [check.two_factor_required]
+}
+
 # GitHub has no labels, and the organisation is the provider's owner: neither context nor name
 # may reach any setting (ADR-0016).
 run "name_and_context_are_not_sent" {
-  command = plan
+  command = apply
   variables {
     context = {
       tenant      = "initech"
@@ -155,6 +178,8 @@ run "name_and_context_are_not_sent" {
 
 run "disabled_creates_nothing" {
   command = plan
+  # Its own empty state: the other runs apply, and this module refuses to destroy (prevent_destroy).
+  state_key = "disabled"
   variables {
     enabled = false
     actions = {
@@ -194,7 +219,7 @@ run "outputs_after_apply" {
 # The shape a live organisation needs to adopt with no diff: every looser setting is an explicit
 # override, and allowed_actions = "all" sends no allowed_actions_config.
 run "adoption_overrides_pass_through" {
-  command = plan
+  command = apply
   variables {
     profile = {
       display_name = "Acme"
@@ -202,10 +227,14 @@ run "adoption_overrides_pass_through" {
       description  = ""
     }
     member_privileges = {
-      create_public_repositories = true
-      fork_private_repositories  = true
-      create_pages               = true
-      create_public_pages        = true
+      default_repository_permission = "read"
+      create_public_repositories    = true
+      fork_private_repositories     = true
+      create_pages                  = true
+      create_public_pages           = true
+    }
+    features = {
+      web_commit_signoff_required = false
     }
     new_repository_security = {
       secret_scanning                 = false
@@ -236,7 +265,11 @@ run "adoption_overrides_pass_through" {
   }
   assert {
     condition     = github_organization_settings.this[0].default_repository_permission == "read" && github_organization_settings.this[0].members_can_create_internal_repositories == false
-    error_message = "member privilege overrides must keep the other defaults."
+    error_message = "the old base permission must be settable explicitly, and member privilege overrides must keep the other defaults."
+  }
+  assert {
+    condition     = github_organization_settings.this[0].web_commit_signoff_required == false && github_organization_settings.this[0].has_organization_projects == true
+    error_message = "web commit sign-off must be switchable off explicitly, keeping the other feature defaults."
   }
   assert {
     condition = (
@@ -257,12 +290,12 @@ run "adoption_overrides_pass_through" {
 }
 
 run "selected_repositories_and_patterns" {
-  command = plan
+  command = apply
   variables {
     actions = {
       enabled_repositories    = "selected"
       selected_repository_ids = [1296269, 1300192]
-      verified_allowed        = false
+      verified_allowed        = true
       patterns_allowed        = ["acme/*", "hashicorp/setup-terraform@v3"]
       sha_pinning_required    = true
     }
@@ -275,7 +308,7 @@ run "selected_repositories_and_patterns" {
   assert {
     condition = (
       github_actions_organization_permissions.this[0].allowed_actions_config[0].github_owned_allowed == true &&
-      github_actions_organization_permissions.this[0].allowed_actions_config[0].verified_allowed == false &&
+      github_actions_organization_permissions.this[0].allowed_actions_config[0].verified_allowed == true &&
       github_actions_organization_permissions.this[0].allowed_actions_config[0].patterns_allowed == toset(["acme/*", "hashicorp/setup-terraform@v3"])
     )
     error_message = "allowed-action overrides and patterns must be passed through."
@@ -287,7 +320,7 @@ run "selected_repositories_and_patterns" {
 }
 
 run "local_only_actions" {
-  command = plan
+  command = apply
   variables {
     actions = { allowed_actions = "local_only" }
   }
@@ -299,7 +332,7 @@ run "local_only_actions" {
 }
 
 run "profile_and_enterprise_settings" {
-  command = plan
+  command = apply
   variables {
     profile = {
       display_name     = "Acme Corporation"
@@ -311,7 +344,7 @@ run "profile_and_enterprise_settings" {
       twitter_username = "acme_corp"
     }
     member_privileges = {
-      default_repository_permission = "none"
+      default_repository_permission = "write"
       create_internal_repositories  = true
       create_private_pages          = true
       create_pages                  = true
@@ -335,7 +368,7 @@ run "profile_and_enterprise_settings" {
   }
   assert {
     condition = (
-      github_organization_settings.this[0].default_repository_permission == "none" &&
+      github_organization_settings.this[0].default_repository_permission == "write" &&
       github_organization_settings.this[0].members_can_create_internal_repositories == true &&
       github_organization_settings.this[0].members_can_create_private_pages == true &&
       github_organization_settings.this[0].members_can_create_public_pages == false
