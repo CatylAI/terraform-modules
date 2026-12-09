@@ -197,6 +197,38 @@ run "nat_with_static_address" {
     condition     = output.nat_address == "203.0.113.10"
     error_message = "nat_address output must be the reserved address."
   }
+  assert {
+    condition     = google_compute_router_nat.this[0].enable_dynamic_port_allocation == true && google_compute_router_nat.this[0].enable_endpoint_independent_mapping == false
+    error_message = "NAT allocates ports dynamically by default, with endpoint-independent mapping off as dynamic allocation requires."
+  }
+  assert {
+    condition     = google_compute_router_nat.this[0].min_ports_per_vm == 64 && google_compute_router_nat.this[0].max_ports_per_vm == 4096
+    error_message = "NAT gives each VM 64 ports, growing on demand to at most 4096, by default."
+  }
+}
+
+run "nat_with_static_port_allocation" {
+  command = plan
+  variables {
+    nat = { enabled = true, region = "us-east1", dynamic_port_allocation = false, min_ports_per_vm = 1000 }
+  }
+
+  assert {
+    condition     = google_compute_router_nat.this[0].enable_dynamic_port_allocation == false && google_compute_router_nat.this[0].min_ports_per_vm == 1000 && google_compute_router_nat.this[0].max_ports_per_vm == null
+    error_message = "dynamic_port_allocation = false must give every VM a fixed min_ports_per_vm and send no max_ports_per_vm."
+  }
+}
+
+run "nat_with_larger_dynamic_range" {
+  command = plan
+  variables {
+    nat = { enabled = true, region = "us-east1", min_ports_per_vm = 128, max_ports_per_vm = 65536 }
+  }
+
+  assert {
+    condition     = google_compute_router_nat.this[0].min_ports_per_vm == 128 && google_compute_router_nat.this[0].max_ports_per_vm == 65536
+    error_message = "min_ports_per_vm and max_ports_per_vm must be passed through."
+  }
 }
 
 run "nat_with_automatic_addresses" {
@@ -429,6 +461,36 @@ run "rejects_internal_range_name_too_long" {
 run "rejects_nat_without_region" {
   command = plan
   variables { nat = { enabled = true } }
+  expect_failures = [var.nat]
+}
+
+run "rejects_nat_min_ports_out_of_range" {
+  command = plan
+  variables { nat = { enabled = true, region = "us-east1", dynamic_port_allocation = false, min_ports_per_vm = 1 } }
+  expect_failures = [var.nat]
+}
+
+run "rejects_nat_dynamic_min_ports_not_power_of_two" {
+  command = plan
+  variables { nat = { enabled = true, region = "us-east1", min_ports_per_vm = 100 } }
+  expect_failures = [var.nat]
+}
+
+run "rejects_nat_dynamic_min_ports_below_32" {
+  command = plan
+  variables { nat = { enabled = true, region = "us-east1", min_ports_per_vm = 16 } }
+  expect_failures = [var.nat]
+}
+
+run "rejects_nat_dynamic_max_not_above_min" {
+  command = plan
+  variables { nat = { enabled = true, region = "us-east1", min_ports_per_vm = 4096, max_ports_per_vm = 4096 } }
+  expect_failures = [var.nat]
+}
+
+run "rejects_nat_dynamic_max_not_power_of_two" {
+  command = plan
+  variables { nat = { enabled = true, region = "us-east1", max_ports_per_vm = 5000 } }
   expect_failures = [var.nat]
 }
 

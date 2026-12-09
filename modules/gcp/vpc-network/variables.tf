@@ -107,11 +107,14 @@ variable "ip_allocation" {
 }
 
 variable "nat" {
-  description = "Cloud NAT for outbound traffic from private workloads in one region. Off by default, because a NAT gateway is billed by the hour (MS-14.2). When enabled, every subnet range in that region is translated through one reserved static address, so the egress path keeps a stable identity for allowlists; static_address = false lets Google allocate addresses instead. Only errors are logged."
+  description = "Cloud NAT for outbound traffic from private workloads in one region. Off by default, because a NAT gateway is billed by the hour (MS-14.2). When enabled, every subnet range in that region is translated through one reserved static address, so the egress path keeps a stable identity for allowlists; static_address = false lets Google allocate addresses instead. Only errors are logged. dynamic_port_allocation (on by default) gives each VM min_ports_per_vm ports and grows it on demand up to max_ports_per_vm, so a busy node does not exhaust its ports while idle ones hold few; with it on, both are powers of two, min at least 32 and max above min. Off, every VM gets a fixed min_ports_per_vm and max_ports_per_vm is not used. Dynamic allocation turns endpoint-independent mapping off, which it requires."
   type = object({
-    enabled        = optional(bool, false)
-    region         = optional(string)
-    static_address = optional(bool, true)
+    enabled                 = optional(bool, false)
+    region                  = optional(string)
+    static_address          = optional(bool, true)
+    dynamic_port_allocation = optional(bool, true)
+    min_ports_per_vm        = optional(number, 64)
+    max_ports_per_vm        = optional(number, 4096)
   })
   default  = {}
   nullable = false
@@ -119,6 +122,16 @@ variable "nat" {
   validation {
     condition     = !var.nat.enabled || can(regex("^[a-z]+-[a-z]+[0-9]+$", var.nat.region))
     error_message = "nat.region must be set to a region name, e.g. us-east1, when nat.enabled is true."
+  }
+
+  validation {
+    condition     = try(var.nat.min_ports_per_vm >= 2 && var.nat.min_ports_per_vm <= 65536 && floor(var.nat.min_ports_per_vm) == var.nat.min_ports_per_vm, false)
+    error_message = "nat.min_ports_per_vm must be a whole number from 2 to 65536."
+  }
+
+  validation {
+    condition     = !var.nat.dynamic_port_allocation || try(contains([for i in range(5, 17) : pow(2, i)], var.nat.min_ports_per_vm) && contains([for i in range(6, 17) : pow(2, i)], var.nat.max_ports_per_vm) && var.nat.max_ports_per_vm > var.nat.min_ports_per_vm, false)
+    error_message = "With nat.dynamic_port_allocation on, nat.min_ports_per_vm must be a power of two of at least 32, and nat.max_ports_per_vm a power of two above it, at most 65536."
   }
 }
 

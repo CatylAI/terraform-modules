@@ -29,6 +29,22 @@ resource "google_secret_manager_secret" "this" {
   version_destroy_ttl = var.version_destroy_ttl
   deletion_policy     = var.deletion_protection.enabled ? "PREVENT" : "DELETE"
 
+  # Rotation sends a reminder to the topic; a rotator subscribed to it adds the new version.
+  dynamic "rotation" {
+    for_each = var.rotation.enabled ? [var.rotation] : []
+    content {
+      rotation_period    = rotation.value.period
+      next_rotation_time = rotation.value.next_rotation_time
+    }
+  }
+
+  dynamic "topics" {
+    for_each = var.rotation.enabled ? [var.rotation.topic_id] : []
+    content {
+      name = topics.value
+    }
+  }
+
   replication {
     dynamic "auto" {
       for_each = length(var.replication.locations) == 0 ? [var.encryption] : []
@@ -62,6 +78,9 @@ resource "google_secret_manager_secret" "this" {
   }
 
   lifecycle {
+    # Secret Manager advances next_rotation_time after every reminder; a plan must not set it back.
+    ignore_changes = [rotation[0].next_rotation_time]
+
     precondition {
       condition     = can(regex("^[A-Za-z0-9_-]{1,255}$", module.context.name))
       error_message = "The secret id must be 1-255 characters of letters, digits, '-' and '_'. When adopting an existing container, set name_override to its id (ADR-0013)."

@@ -40,6 +40,7 @@ module "network" {
 | Routing | regional | `routing_mode = "GLOBAL"` |
 | Ingress firewall rules | none created; Google Cloud denies ingress by default | open paths in the root with a firewall rule per path |
 | Cloud NAT | off (billed hourly, MS-14.2) | `nat = { enabled = true, region = "us-east1" }`: one reserved static address, every subnet range in that region, errors logged. `static_address = false` for automatic addresses |
+| NAT ports per VM | dynamic: 64 to start, grown on demand to 4096 (endpoint-independent mapping off) | `nat.min_ports_per_vm` and `nat.max_ports_per_vm` (powers of two); `nat.dynamic_port_allocation = false` for a fixed `min_ports_per_vm` |
 | Private services access | off | `private_services_access = { enabled = true }`: a /20 internal range peered with service networking. `prefix_length` 16-24 |
 | Deletion | `deletion_policy = "PREVENT"` on the network, subnets, NAT address and private services range and connection | `deletion_protection = { enabled = false }` for scratch environments; the peering is then removed on destroy |
 
@@ -78,7 +79,9 @@ router, gateway and address add `-nat`; the private services range adds `-psa`. 
 
 The network and subnets are free. Billed when turned on: Cloud NAT per gateway hour and per GB
 processed, the reserved address while it exists, and flow logs by volume (sampling and the 10-minute
-aggregation keep it low). Egress to the internet is billed whatever path it takes. Private services
+aggregation keep it low). Dynamic port allocation costs nothing extra; one static address carries
+about 64,000 ports, so with `max_ports_per_vm = 4096` at least 15 VMs at their peak share it, and a
+larger fleet adds an address. Egress to the internet is billed whatever path it takes. Private services
 access has no charge of its own.
 
 ## Adopting an existing network
@@ -99,10 +102,10 @@ moved {
 | Pillar | Default | Trade-off |
 |---|---|---|
 | Security | No automatic subnets, no ingress firewall rules, Private Google Access so workloads need no public address, egress through one known address | Every ingress path is a deliberate rule in the root |
-| Reliability | Deletion protection on every resource that would cut connectivity if lost | Teardown takes a tfvars change first |
+| Reliability | Deletion protection on every resource that would cut connectivity if lost; Cloud NAT and Cloud Router are regional managed services, not zonal VMs; dynamic NAT port allocation so a busy node does not exhaust its ports | Teardown takes a tfvars change first; dynamic allocation gives up endpoint-independent mapping, which some peer-to-peer protocols need |
 | Cost optimization | NAT and private services access off until needed; flow logs sampled and aggregated | Lower sampling means less detail in an investigation |
 | Operational excellence | Names and labels derived from context; sized ranges allocated by Google; outputs shaped for the GKE and Cloud SQL modules | Allocated blocks are known after apply, not at plan |
-| Performance | Regional routing keeps routes local | Cross-region designs need `routing_mode = "GLOBAL"` |
+| Performance | Regional routing keeps routes local; NAT ports follow demand per VM | Cross-region designs need `routing_mode = "GLOBAL"` |
 | Sustainability | Nothing runs until a workload uses it | None |
 
 <!-- BEGIN_TF_DOCS -->
@@ -149,7 +152,7 @@ moved {
 | enabled | Set false to create nothing. Every output is then null or empty. | `bool` | `true` | no |
 | ip_allocation | Where sized ranges ("/20") in var.subnets are allocated from. pool is the address space to search (one block per network keeps peered networks apart: 10.0.0.0/12 here, 10.16.0.0/12 in the next). exclude lists blocks to skip, such as on-premises or another VPC's ranges. Fixed blocks in var.subnets are excluded automatically. | ```object({ pool = optional(string, "10.0.0.0/8") exclude = optional(list(string), []) })``` | `{}` | no |
 | name_override | Verbatim network name, only for adopting a network that predates the naming convention (ADR-0013). Leave null for new networks. | `string` | `null` | no |
-| nat | Cloud NAT for outbound traffic from private workloads in one region. Off by default, because a NAT gateway is billed by the hour (MS-14.2). When enabled, every subnet range in that region is translated through one reserved static address, so the egress path keeps a stable identity for allowlists; static_address = false lets Google allocate addresses instead. Only errors are logged. | ```object({ enabled = optional(bool, false) region = optional(string) static_address = optional(bool, true) })``` | `{}` | no |
+| nat | Cloud NAT for outbound traffic from private workloads in one region. Off by default, because a NAT gateway is billed by the hour (MS-14.2). When enabled, every subnet range in that region is translated through one reserved static address, so the egress path keeps a stable identity for allowlists; static_address = false lets Google allocate addresses instead. Only errors are logged. dynamic_port_allocation (on by default) gives each VM min_ports_per_vm ports and grows it on demand up to max_ports_per_vm, so a busy node does not exhaust its ports while idle ones hold few; with it on, both are powers of two, min at least 32 and max above min. Off, every VM gets a fixed min_ports_per_vm and max_ports_per_vm is not used. Dynamic allocation turns endpoint-independent mapping off, which it requires. | ```object({ enabled = optional(bool, false) region = optional(string) static_address = optional(bool, true) dynamic_port_allocation = optional(bool, true) min_ports_per_vm = optional(number, 64) max_ports_per_vm = optional(number, 4096) })``` | `{}` | no |
 | private_services_access | Private services access, for managed services that sit in Google's network with a private address only (Cloud SQL, Memorystore). Off by default. When enabled, the module reserves an internal range of /prefix_length (16-24) and peers it with servicenetworking.googleapis.com. | ```object({ enabled = optional(bool, false) prefix_length = optional(number, 20) })``` | `{}` | no |
 | routing_mode | REGIONAL (routers advertise only their region's subnets) or GLOBAL (all regions). | `string` | `"REGIONAL"` | no |
 | subnets | Subnets, keyed by a short kebab-case name: region, IPv4 cidr, and optional secondary ranges keyed by range name (for GKE pods and services). A cidr or secondary range is either a fixed block (10.10.0.0/20) or a size alone (/20): a size reserves a free block of that size from ip_allocation.pool through a Google internal range, so ranges never need hand-planning and never overlap within the network. Private Google Access is always on. Flow logs are on, sampled at flow_logs_sampling (0-1); set it to 0 to turn them off for that subnet. | ```map(object({ region = string cidr = string secondary_ranges = optional(map(string), {}) flow_logs_sampling = optional(number, 0.1) }))``` | `{}` | no |

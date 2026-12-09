@@ -50,8 +50,16 @@ run "autopilot_secure_defaults" {
     error_message = "the cluster follows the STABLE channel by default."
   }
   assert {
-    condition     = toset(google_container_cluster.this[0].logging_config[0].enable_components) == toset(["SYSTEM_COMPONENTS", "WORKLOADS"])
-    error_message = "system and workload logging must be on."
+    condition     = toset(google_container_cluster.this[0].logging_config[0].enable_components) == toset(["SYSTEM_COMPONENTS", "APISERVER", "WORKLOADS"])
+    error_message = "system, API server and workload logging must be on."
+  }
+  assert {
+    condition     = google_container_cluster.this[0].binary_authorization[0].evaluation_mode == "PROJECT_SINGLETON_POLICY_ENFORCE" && google_container_cluster.this[0].binary_authorization[0].enabled == null
+    error_message = "the cluster must enforce the project's Binary Authorization policy by default, through evaluation_mode, not the deprecated enabled flag (MS-5.6)."
+  }
+  assert {
+    condition     = google_container_cluster.this[0].security_posture_config[0].mode == "BASIC" && google_container_cluster.this[0].security_posture_config[0].vulnerability_mode == "VULNERABILITY_DISABLED"
+    error_message = "security posture must be pinned to BASIC, with GKE's deprecated workload vulnerability scanning off."
   }
   assert {
     condition     = google_container_cluster.this[0].cluster_autoscaling[0].auto_provisioning_defaults[0].service_account == "acme-uat-orders-nodes@acme-uat.iam.gserviceaccount.com"
@@ -76,7 +84,7 @@ run "network_placement" {
   }
 }
 
-run "control_plane_dns_only_and_internal" {
+run "control_plane_dns_endpoint_only" {
   command = plan
 
   assert {
@@ -84,24 +92,40 @@ run "control_plane_dns_only_and_internal" {
     error_message = "the IP endpoints must be off: the DNS-based endpoint is the only way in."
   }
   assert {
-    condition     = google_container_cluster.this[0].control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic == false
-    error_message = "the DNS endpoint must refuse external traffic by default."
+    condition     = google_container_cluster.this[0].control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic == true
+    error_message = "the DNS-based endpoint must accept user traffic by default, so the cluster is reachable through IAM (ADR-0024)."
+  }
+  assert {
+    condition     = google_container_cluster.this[0].control_plane_endpoints_config[0].dns_endpoint_config[0].enable_k8s_tokens_via_dns == null && google_container_cluster.this[0].control_plane_endpoints_config[0].dns_endpoint_config[0].enable_k8s_certs_via_dns == null
+    error_message = "the DNS-based endpoint must leave Kubernetes token and certificate auth at their off default: IAM credentials only."
   }
 }
 
-run "control_plane_external_access_with_justification" {
+run "control_plane_dns_access_off" {
   command = plan
   variables {
-    control_plane = { external_access = { enabled = true, justification = "Deploy job runs on GitHub-hosted runners; IAM gates every call." } }
+    control_plane = { dns_access = { enabled = false } }
   }
 
   assert {
-    condition     = google_container_cluster.this[0].control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic == true
-    error_message = "a justified external_access must open the DNS endpoint to external traffic."
+    condition     = google_container_cluster.this[0].control_plane_endpoints_config[0].dns_endpoint_config[0].allow_external_traffic == false
+    error_message = "dns_access.enabled = false must refuse user traffic on the DNS-based endpoint."
   }
   assert {
     condition     = google_container_cluster.this[0].control_plane_endpoints_config[0].ip_endpoints_config[0].enabled == false
-    error_message = "external access must not turn the IP endpoints on."
+    error_message = "turning DNS access off must not turn the IP endpoints on."
+  }
+}
+
+run "binary_authorization_off" {
+  command = plan
+  variables {
+    binary_authorization = { enabled = false }
+  }
+
+  assert {
+    condition     = google_container_cluster.this[0].binary_authorization[0].evaluation_mode == "DISABLED"
+    error_message = "binary_authorization.enabled = false must set evaluation_mode DISABLED."
   }
 }
 
@@ -184,18 +208,6 @@ run "complete_configuration" {
     condition     = google_container_cluster.this[0].deletion_protection == false
     error_message = "deletion protection must be switchable off for scratch environments."
   }
-}
-
-run "rejects_open_control_plane_without_justification" {
-  command = plan
-  variables { control_plane = { external_access = { enabled = true } } }
-  expect_failures = [var.control_plane]
-}
-
-run "rejects_short_justification" {
-  command = plan
-  variables { control_plane = { external_access = { enabled = true, justification = "needed" } } }
-  expect_failures = [var.control_plane]
 }
 
 run "rejects_invalid_project_id" {

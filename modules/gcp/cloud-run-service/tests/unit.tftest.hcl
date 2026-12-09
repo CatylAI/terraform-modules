@@ -34,8 +34,8 @@ run "service_secure_defaults" {
     error_message = "ingress is internal plus load balancer by default."
   }
   assert {
-    condition     = length(google_cloud_run_v2_service_iam_member.public) == 0 && length(google_cloud_run_v2_service_iam_member.invoker) == 0
-    error_message = "nobody may invoke the service by default."
+    condition     = google_cloud_run_v2_service.this[0].invoker_iam_disabled == false && length(google_cloud_run_v2_service_iam_member.invoker) == 0
+    error_message = "the invoker check stays on and nobody may invoke the service by default."
   }
   assert {
     condition     = google_cloud_run_v2_service.this[0].template[0].service_account == "acme-uat-orders-api@acme-uat.iam.gserviceaccount.com"
@@ -74,6 +74,64 @@ run "container_defaults" {
     condition     = google_cloud_run_v2_service.this[0].template[0].containers[0].startup_probe[0].http_get[0].path == "/health?deep=true" && google_cloud_run_v2_service.this[0].template[0].containers[0].liveness_probe[0].http_get[0].path == "/health"
     error_message = "startup probes /health?deep=true and liveness probes /health by default."
   }
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].template[0].containers[0].startup_probe[0].period_seconds == 5 && google_cloud_run_v2_service.this[0].template[0].containers[0].startup_probe[0].failure_threshold == 24 && google_cloud_run_v2_service.this[0].template[0].containers[0].liveness_probe[0].period_seconds == 30
+    error_message = "startup polls every 5s up to 24 times, liveness every 30s, by default."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].custom_audiences == null
+    error_message = "no custom audiences by default."
+  }
+}
+
+run "adopted_service_shape" {
+  command = plan
+  variables {
+    probes = {
+      path_deep = "/api/health"
+      startup   = { period_seconds = 10, timeout_seconds = 1, failure_threshold = 3 }
+      liveness  = { enabled = false }
+    }
+    custom_audiences      = ["studio-push"]
+    execution_environment = null
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].template[0].containers[0].startup_probe[0].http_get[0].path == "/api/health" && google_cloud_run_v2_service.this[0].template[0].containers[0].startup_probe[0].period_seconds == 10 && google_cloud_run_v2_service.this[0].template[0].containers[0].startup_probe[0].timeout_seconds == 1 && google_cloud_run_v2_service.this[0].template[0].containers[0].startup_probe[0].failure_threshold == 3
+    error_message = "startup probe path and timings must follow probes."
+  }
+  assert {
+    condition     = length(google_cloud_run_v2_service.this[0].template[0].containers[0].liveness_probe) == 0
+    error_message = "probes.liveness.enabled = false must drop the liveness probe."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].custom_audiences == tolist(["studio-push"])
+    error_message = "custom_audiences must be passed through."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].template[0].execution_environment == null
+    error_message = "execution_environment = null must leave the choice to Cloud Run."
+  }
+}
+
+run "rejects_bad_probe_timings" {
+  command = plan
+  variables {
+    probes = { startup = { period_seconds = 2, timeout_seconds = 5 } }
+  }
+  expect_failures = [var.probes]
+}
+
+run "rejects_bad_execution_environment" {
+  command = plan
+  variables { execution_environment = "GEN3" }
+  expect_failures = [var.execution_environment]
+}
+
+run "rejects_empty_custom_audience" {
+  command = plan
+  variables { custom_audiences = [" "] }
+  expect_failures = [var.custom_audiences]
 }
 
 run "env_and_secret_env" {
@@ -105,8 +163,8 @@ run "public_webhook" {
     error_message = "a justified public ingress must accept internet traffic."
   }
   assert {
-    condition     = google_cloud_run_v2_service_iam_member.public[0].member == "allUsers" && google_cloud_run_v2_service_iam_member.public[0].role == "roles/run.invoker"
-    error_message = "a justified unauthenticated service grants allUsers the invoker role."
+    condition     = google_cloud_run_v2_service.this[0].invoker_iam_disabled == true
+    error_message = "a justified unauthenticated service turns the invoker check off."
   }
 }
 
@@ -151,7 +209,7 @@ run "disabled_creates_nothing" {
   }
 
   assert {
-    condition     = length(google_cloud_run_v2_service.this) == 0 && length(google_cloud_run_v2_service_iam_member.invoker) == 0 && length(google_cloud_run_v2_service_iam_member.public) == 0
+    condition     = length(google_cloud_run_v2_service.this) == 0 && length(google_cloud_run_v2_service_iam_member.invoker) == 0
     error_message = "enabled = false must create nothing."
   }
   assert {

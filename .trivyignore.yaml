@@ -27,6 +27,7 @@ misconfigurations:
     statement: >-
       Master authorized networks restrict the IP endpoints, which this module turns off
       (control_plane_endpoints_config.ip_endpoints_config.enabled = false). The only way in is the
-      DNS-based endpoint, where IAM authenticates every request and allow_external_traffic is
-      false unless control_plane.external_access is enabled with an MS-5.3 justification; the
-      unit tests hold both.
+      DNS-based endpoint, where every request must carry IAM credentials with
+      container.clusters.connect, and Kubernetes tokens and certificates are refused (ADR-0024).
+      Network fencing of that endpoint is VPC Service Controls, an organisation-level control; the
+      unit tests hold the endpoint settings.

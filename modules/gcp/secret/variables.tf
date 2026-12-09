@@ -110,6 +110,38 @@ variable "access" {
   }
 }
 
+variable "rotation" {
+  description = "Rotation reminders. Off by default, because a reminder does nothing without a rotator: something subscribed to the topic that adds a new version. When enabled, Secret Manager publishes a message to topic_id (projects/<p>/topics/<t>) at next_rotation_time and then every period (seconds with an 's' suffix, 3600s to 3153600000s). Secret Manager requires next_rotation_time (RFC 3339 UTC, e.g. 2027-01-01T00:00:00Z) with a period; it advances that time itself after each reminder, so the module ignores later changes to it. The Secret Manager service agent needs roles/pubsub.publisher on the topic, granted by the root."
+  type = object({
+    enabled            = optional(bool, false)
+    period             = optional(string)
+    next_rotation_time = optional(string)
+    topic_id           = optional(string)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = !var.rotation.enabled || (var.rotation.period != null && var.rotation.next_rotation_time != null && var.rotation.topic_id != null)
+    error_message = "rotation.enabled = true needs rotation.period, rotation.next_rotation_time and rotation.topic_id."
+  }
+
+  validation {
+    condition     = var.rotation.period == null || try(can(regex("^[0-9]+s$", var.rotation.period)) && tonumber(trimsuffix(var.rotation.period, "s")) >= 3600 && tonumber(trimsuffix(var.rotation.period, "s")) <= 3153600000, false)
+    error_message = "rotation.period must be whole seconds with an 's' suffix, from 3600s (one hour) to 3153600000s (100 years), e.g. 2592000s for 30 days."
+  }
+
+  validation {
+    condition     = var.rotation.next_rotation_time == null || can(regex("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$", coalesce(var.rotation.next_rotation_time, "x")))
+    error_message = "rotation.next_rotation_time must be an RFC 3339 UTC time, e.g. 2027-01-01T00:00:00Z."
+  }
+
+  validation {
+    condition     = var.rotation.topic_id == null || can(regex("^projects/[^/]+/topics/[^/]+$", coalesce(var.rotation.topic_id, "x")))
+    error_message = "rotation.topic_id must be a Pub/Sub topic id: projects/<project>/topics/<topic>."
+  }
+}
+
 variable "version_destroy_ttl" {
   description = "Delay between a request to destroy a version and its destruction, as seconds with an 's' suffix. During the delay the version is disabled and can be restored. Default one day. Null destroys versions at once."
   type        = string

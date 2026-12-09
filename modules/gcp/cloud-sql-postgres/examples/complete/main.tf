@@ -37,9 +37,11 @@ module "postgres" {
     location                       = "us"
   }
 
+  final_backup = { enabled = true, retention_days = 30 }
+
   maintenance_window = { day = 7, hour = 4, update_track = "stable" }
   query_insights     = { enabled = true, query_string_length = 2048, record_application_tags = true, record_client_address = false }
-  database_flags     = { log_min_duration_statement = "500" }
+  database_flags     = { log_min_duration_statement = "500", "pgaudit.log" = "ddl,role" }
 
   databases = { orders = {} }
 

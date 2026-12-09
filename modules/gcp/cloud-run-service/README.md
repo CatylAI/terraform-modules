@@ -4,6 +4,9 @@ One Cloud Run service: a container from an image you supply, internal-only and s
 default, with probes, plain and Secret Manager environment variables, and explicit invokers. It
 follows [the module standard](../../../docs/spec/module-standard.md).
 
+The deploy pipeline owns the running image: `image` seeds the first revision, and later image
+changes come from `gcloud run deploy`, which the module leaves alone ([ADR-0019](../../../docs/adr/0019-pipeline-owns-cloud-run-image.md)).
+
 ```hcl
 module "api" {
   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/cloud-run-service?ref=gcp-cloud-run-service-v0.1.0"
@@ -25,7 +28,7 @@ module "api" {
 
 | Setting | Default | Override (in the root's tfvars) |
 |---|---|---|
-| Image | none: required | `image`, a full reference with tag or digest |
+| Image | none: required for the first revision | `image`, a full reference with tag or digest; ignored after creation (ADR-0019) |
 | Identity | `service_account` (required) | none; never the Compute Engine default account |
 | Ingress | internal traffic and Google Cloud load balancers | `ingress = { public = { enabled = true, justification = "..." } }` (MS-5.3) |
 | Invokers | nobody | `invokers = { <name> = <member> }`; `unauthenticated = { enabled = true, justification = "..." }` for a public, self-authenticating endpoint (MS-5.3) |
@@ -116,32 +119,33 @@ import {
 | ---- | ---- |
 | [google_cloud_run_v2_service.this](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/cloud_run_v2_service) | resource |
 | [google_cloud_run_v2_service_iam_member.invoker](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/cloud_run_v2_service_iam_member) | resource |
-| [google_cloud_run_v2_service_iam_member.public](https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/cloud_run_v2_service_iam_member) | resource |
 
 ## Inputs
 
 | Name | Description | Type | Default | Required |
 | ---- | ----------- | ---- | ------- | :------: |
 | context | Who and where, supplied by the calling root: tenant, environment, component, repo, optional labels, allowed_environments and name_prefix (module-standard MS-3). | ```object({ tenant = string environment = string component = string repo = string labels = optional(map(string), {}) allowed_environments = optional(list(string)) name_prefix = optional(string) })``` | n/a | yes |
-| image | Container image to run, pinned by digest (<registry>/<repo>/<image>@sha256:<digest>) or by tag. No default: the deploy pipeline supplies it. | `string` | n/a | yes |
+| image | Image for the service's first revision, pinned by digest (<registry>/<repo>/<image>@sha256:<digest>) or by tag. After creation the deploy pipeline owns the image (gcloud run deploy) and changes here are ignored (ADR-0019). | `string` | n/a | yes |
 | name | Logical name of this service, unique within the component. Kebab-case. The service is <prefix>-<name>, where prefix is context.name_prefix or <tenant>-<environment>-<component>. | `string` | n/a | yes |
 | project_id | Project that runs the service. | `string` | n/a | yes |
 | region | Region the service runs in, e.g. us-east1. | `string` | n/a | yes |
 | service_account | Email of the service account the service runs as. Use a dedicated account with only the roles the service needs; without it, Cloud Run uses the Compute Engine default account, which usually holds Editor. | `string` | n/a | yes |
+| custom_audiences | Extra audiences an identity token may carry besides the service URL, e.g. a stable audience for Pub/Sub push that survives a URL change. Empty: the service URL only. | `list(string)` | `[]` | no |
 | deletion_protection | When enabled, Terraform refuses to destroy the service. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
 | enabled | Set false to create nothing. Every output is then null or empty. | `bool` | `true` | no |
 | encryption | Customer-managed encryption of the container image at rest: a Cloud KMS key in the service's region. Null uses Google-managed keys. | ```object({ kms_key_name = optional(string) })``` | `{}` | no |
 | env | Plain environment variables, by name. Never put secret values here: use secret_env. | `map(string)` | `{}` | no |
+| execution_environment | Cloud Run execution environment. Gen2 (default) gives full Linux compatibility and faster CPU and network; null leaves the choice to Cloud Run, for adopting a service that never set it. | `string` | `"EXECUTION_ENVIRONMENT_GEN2"` | no |
 | ingress | Where requests may come from. Default: internal traffic and Google Cloud load balancers only. public opens the service to the internet: an MS-5.3 opening, so enabled = true requires a justification of at least 20 characters. | ```object({ public = optional(object({ enabled = optional(bool, false) justification = optional(string) }), {}) })``` | `{}` | no |
 | invokers | Principals granted roles/run.invoker, keyed by a stable name (MS-2.6), so a principal created in the same apply can be granted. allUsers is rejected here: use unauthenticated. | `map(string)` | `{}` | no |
 | name_override | Verbatim service name, only for adopting a service that predates the naming convention (ADR-0013). Leave null for new services. | `string` | `null` | no |
 | port | Port the container listens on; Cloud Run passes it as PORT. | `number` | `8080` | no |
-| probes | Health checks. Startup waits for path_deep (dependencies reachable) before the instance takes traffic; liveness polls path and restarts an instance that stops answering. | ```object({ path = optional(string, "/health") path_deep = optional(string, "/health?deep = true") })``` | `{}` | no |
+| probes | Health checks. Startup waits for path_deep (dependencies reachable) before the instance takes traffic; liveness polls path and restarts an instance that stops answering. Both are on by default (12-factor IX); timings are per probe. | ```object({ path = optional(string, "/health") path_deep = optional(string, "/health?deep = true") startup = optional(object({ period_seconds = optional(number, 5) timeout_seconds = optional(number, 3) failure_threshold = optional(number, 24) }), {}) liveness = optional(object({ enabled = optional(bool, true) period_seconds = optional(number, 30) timeout_seconds = optional(number, 5) failure_threshold = optional(number, 3) }), {}) })``` | `{}` | no |
 | request_timeout_seconds | Longest a request may run, 1 to 3600 seconds. | `number` | `60` | no |
 | resources | Per-instance CPU and memory limits. cpu_idle true bills CPU only while a request is in flight; startup_cpu_boost adds CPU while an instance starts. | ```object({ cpu = optional(string, "1") memory = optional(string, "512Mi") cpu_idle = optional(bool, true) startup_cpu_boost = optional(bool, true) })``` | `{}` | no |
 | scaling | Instance scaling. min_instances defaults to 0 (MS-14.2): nothing runs, or bills, while idle, at the cost of a cold start. max_instances bounds spend; concurrency is requests per instance. | ```object({ min_instances = optional(number, 0) max_instances = optional(number, 10) concurrency = optional(number, 80) })``` | `{}` | no |
 | secret_env | Environment variables, each a Secret Manager reference read at instance start, by name: secret is the secret's ID or id (gcp/secret's secret_id output), version a version number or latest. The service account needs roles/secretmanager.secretAccessor on each secret (gcp/secret's access input). | ```map(object({ secret = string version = optional(string, "latest") }))``` | `{}` | no |
-| unauthenticated | Let anyone invoke the service without an identity token, for a public endpoint that authenticates requests itself (a webhook that verifies a signature). An MS-5.3 opening: enabled = true requires a justification of at least 20 characters, and only makes sense with ingress.public. | ```object({ enabled = optional(bool, false) justification = optional(string) })``` | `{}` | no |
+| unauthenticated | Let anyone invoke the service without an identity token, for a public endpoint that authenticates requests itself (a webhook that verifies a signature, a site backend called from the browser). Turns the service's invoker IAM check off (invoker_iam_disabled) rather than granting allUsers, which domain-restricted sharing forbids (ADR-0020). An MS-5.3 opening: enabled = true requires a justification of at least 20 characters, and only makes sense with ingress.public. | ```object({ enabled = optional(bool, false) justification = optional(string) })``` | `{}` | no |
 | vpc_access | Direct VPC egress: route the service's outbound traffic to private ranges (or all traffic) through a subnet, to reach private Cloud SQL or internal services. Null: no VPC access. | ```object({ network = string subnetwork = string egress = optional(string, "PRIVATE_RANGES_ONLY") })``` | `null` | no |
 
 ## Outputs

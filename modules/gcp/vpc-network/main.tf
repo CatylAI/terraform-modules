@@ -138,6 +138,13 @@ resource "google_compute_router_nat" "this" {
   nat_ip_allocate_option             = local.nat_static ? "MANUAL_ONLY" : "AUTO_ONLY"
   nat_ips                            = local.nat_static ? [google_compute_address.nat[0].self_link] : []
 
+  # Dynamic allocation grows a VM's ports on demand, so a busy node does not run out while idle
+  # ones hold few. It and endpoint-independent mapping are mutually exclusive.
+  enable_dynamic_port_allocation      = var.nat.dynamic_port_allocation
+  enable_endpoint_independent_mapping = var.nat.dynamic_port_allocation ? false : null
+  min_ports_per_vm                    = var.nat.min_ports_per_vm
+  max_ports_per_vm                    = var.nat.dynamic_port_allocation ? var.nat.max_ports_per_vm : null
+
   log_config {
     enable = true
     filter = "ERRORS_ONLY"

@@ -1,7 +1,16 @@
 # gcp/gke-cluster
 
-One private GKE Autopilot cluster, reached only through its IAM-gated DNS endpoint. It follows
+One private GKE Autopilot cluster, reached only through its IAM-authorized DNS-based endpoint, that
+enforces the project's Binary Authorization policy. It follows
 [the module standard](../../../docs/spec/module-standard.md).
+
+## Prerequisites
+
+Enable these APIs in the project's root (for example with `gcp/project-services`):
+
+- `container.googleapis.com`
+- `binaryauthorization.googleapis.com`, because the cluster enforces the project's Binary
+  Authorization policy by default (ADR-0022)
 
 ```hcl
 module "cluster" {
@@ -30,10 +39,12 @@ module "cluster" {
 | Mode | Autopilot: Google manages nodes; Workload Identity always on | none |
 | Nodes | private: no public addresses; egress through the network's NAT | none |
 | Node identity | `node_service_account` (required) | none; never the Compute Engine default account |
-| Control plane | DNS-based endpoint only; IP endpoints off; external traffic refused | `control_plane.external_access = { enabled = true, justification = "..." }` (MS-5.3) |
+| Control plane | DNS-based endpoint only, accepting user traffic authorized by IAM (`container.clusters.connect`); IP endpoints off; Kubernetes tokens and certificates refused on it (ADR-0024) | `control_plane.dns_access = { enabled = false }` locks every user out; fence access with VPC Service Controls instead |
+| Binary Authorization | enforces the project's singleton policy (`PROJECT_SINGLETON_POLICY_ENFORCE`, MS-5.6) | `binary_authorization = { enabled = false }` |
+| Security posture | `BASIC` configuration auditing; GKE workload vulnerability scanning off (deprecated by Google) | none; scan images in Artifact Registry instead |
 | Release channel | `STABLE` | `release_channel = "REGULAR"` or `"RAPID"` |
 | Maintenance | Saturday and Sunday, 04:00 to 12:00 UTC | `maintenance_window = { start_time, end_time, recurrence }` |
-| Logging | system and workload logs | none |
+| Logging | system, API server and workload logs | none |
 | Secrets encryption | Google default at rest | `encryption = { kms_key_name = "projects/.../cryptoKeys/..." }` for application-layer encryption |
 | Deletion | protected | `deletion_protection = { enabled = false }` for scratch environments |
 
@@ -51,12 +62,38 @@ spec:
 
 ## Reaching the control plane
 
-The DNS endpoint (`dns_endpoint` output) authenticates every request with IAM, so no IP allowlist or
-bastion is needed. By default it accepts traffic only from inside Google Cloud and the VPC. A deploy
-job on GitHub-hosted runners needs `control_plane.external_access` with a justification; the job
-then signs in through the workload identity pool and calls
-`gcloud container clusters get-credentials <name> --region <region> --dns-endpoint`. Its identity
-needs `roles/container.developer` (or narrower RBAC) on the project.
+The IP endpoints are off, so the DNS-based endpoint (`dns_endpoint` output) is the only way in
+(ADR-0024). It resolves from any network that can reach Google Cloud APIs, including the internet,
+and every request must carry IAM credentials whose identity holds `container.clusters.connect`
+(`roles/container.developer` or `roles/container.viewer`, then Kubernetes RBAC). No IP allowlist or
+bastion is needed. A deploy job, on GitHub-hosted runners or anywhere else, signs in through the
+workload identity pool and calls
+`gcloud container clusters get-credentials <name> --region <region> --dns-endpoint`.
+
+To fence the endpoint to known networks and identities, put `container.googleapis.com` and
+`kubernetesmetadata.googleapis.com` inside a VPC Service Controls perimeter; Google recommends the
+DNS-based endpoint together with VPC Service Controls. That perimeter is an organisation-level
+control, managed outside this module.
+
+`control_plane.dns_access = { enabled = false }` refuses all user traffic on the DNS-based endpoint.
+With the IP endpoints already off, nobody can then reach the control plane, which is useful only as
+a deliberate lockdown.
+
+## Binary Authorization
+
+The cluster enforces the project's singleton Binary Authorization policy on every pod (MS-5.6,
+ADR-0022). The policy is the project's, managed in its root, never by this module. A new project's
+default policy allows every image, so the switch changes nothing until the root tightens the policy
+(for example, to require an attestation from the build pipeline). `binary_authorization = { enabled
+= false }` turns enforcement off.
+
+## Security posture
+
+The module pins Kubernetes security posture to `BASIC`: GKE audits workload configurations and shows
+findings in the security posture dashboard at no charge. GKE's own workload vulnerability scanning
+is pinned off, because Google deprecated it (the standard tier in July 2024, scheduled for shutdown
+in July 2025; the advanced tier in June 2025). Scan images where they are stored, with Artifact
+Analysis on the registry, before they reach the cluster.
 
 ## Using it with other modules
 
@@ -76,7 +113,8 @@ The cluster is `<prefix>-<name>`, where the prefix is `context.name_prefix` or
 Autopilot bills per pod resource request (vCPU, memory, ephemeral storage) while pods run, plus a
 cluster management fee per hour that applies with zero pods; Google's free tier credits one zonal or
 Autopilot cluster per billing account. Sandboxed pods bill the same. Logging bills per GB ingested
-beyond the free allotment.
+beyond the free allotment; API server logs are on by default and add to that volume. Security
+posture `BASIC` and Binary Authorization enforcement have no charge of their own.
 
 ## Adopting an existing cluster
 
@@ -94,10 +132,10 @@ import {
 
 | Pillar | Default | Trade-off |
 |---|---|---|
-| Security | Private nodes, dedicated node identity, IAM-gated DNS endpoint only, Workload Identity, gVisor available per pod, optional secrets CMEK | External control plane access is an explicit, justified opening |
-| Reliability | Regional control plane, STABLE channel, weekend maintenance window, deletion protection | Upgrades wait for the window |
+| Security | Private nodes, dedicated node identity, IAM-authorized DNS-based endpoint only, Binary Authorization enforced, security posture auditing, API server logs, Workload Identity, gVisor available per pod, optional secrets CMEK | The DNS-based endpoint resolves from anywhere and relies on IAM (and VPC Service Controls, where the organisation has a perimeter) rather than network position |
+| Reliability | Regional cluster: control plane and nodes spread across the region's zones (MS-5.5), STABLE channel, weekend maintenance window, deletion protection | Upgrades wait for the window; a tightened Binary Authorization policy can block a deploy until the image is attested |
 | Cost optimization | Billing per pod request; no idle node pools | Requests must be sized per workload |
-| Operational excellence | Google manages nodes; names and labels from context; system and workload logs | No node-level customisation |
+| Operational excellence | Google manages nodes; names and labels from context; system, API server and workload logs | No node-level customisation; API server logs add ingestion volume |
 | Performance | Autopilot sizes nodes to pods | Specialised hardware needs ComputeClasses |
 | Sustainability | Capacity follows pods | None |
 
@@ -137,7 +175,8 @@ import {
 | node_service_account | Email of the service account Autopilot nodes run as. Use a dedicated account with only roles/container.defaultNodeServiceAccount; without it, nodes run as the Compute Engine default account, which usually holds Editor. | `string` | n/a | yes |
 | project_id | Project that owns the cluster. | `string` | n/a | yes |
 | region | Region of the Autopilot cluster (Autopilot clusters are regional). | `string` | n/a | yes |
-| control_plane | How the control plane is reached. Only the DNS-based endpoint exists; the IP endpoints are off. The endpoint is IAM-gated and, by default, accepts traffic only from inside Google Cloud and the VPC. external_access opens it to any address, still behind IAM, for a deploy job on GitHub-hosted runners: an MS-5.3 opening, so enabled = true requires a justification of at least 20 characters. | ```object({ external_access = optional(object({ enabled = optional(bool, false) justification = optional(string) }), {}) })``` | `{}` | no |
+| binary_authorization | Binary Authorization (module-standard MS-5.6, ADR-0022). When enabled (the default), the cluster enforces the project's singleton Binary Authorization policy on every pod (evaluation mode PROJECT_SINGLETON_POLICY_ENFORCE). The policy belongs to the project and is managed in its root; a new project's default policy allows every image, so enabling this changes nothing until the root tightens the policy. Needs the binaryauthorization.googleapis.com API enabled in the project. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
+| control_plane | How people and pipelines reach the control plane (ADR-0024). The IP endpoints are always off; the DNS-based endpoint is the only way in. dns_access.enabled (default true) lets user traffic through the DNS-based endpoint (the provider's allow_external_traffic, gcloud --enable-dns-access). The endpoint resolves from any network that can reach Google Cloud APIs, and every request must carry IAM credentials with container.clusters.connect (roles/container.developer or roles/container.viewer); Kubernetes tokens and client certificates are refused on it. Fence it further with VPC Service Controls around container.googleapis.com. Setting dns_access.enabled = false leaves no user-reachable control plane at all, only Google-managed services: a deliberate lockdown, not a hardening step. | ```object({ dns_access = optional(object({ enabled = optional(bool, true) }), {}) })``` | `{}` | no |
 | deletion_protection | When enabled, Terraform refuses to destroy the cluster. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
 | enabled | Set false to create nothing. Every output is then null or empty. | `bool` | `true` | no |
 | encryption | Application-layer secrets encryption: the Cloud KMS key that encrypts Kubernetes Secrets in etcd, in the cluster's region. Null leaves Google's default encryption at rest. The GKE service agent needs encrypter/decrypter on the key first. | ```object({ kms_key_name = optional(string) })``` | `{}` | no |

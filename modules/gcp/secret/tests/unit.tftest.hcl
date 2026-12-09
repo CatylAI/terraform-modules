@@ -51,6 +51,43 @@ run "secure_defaults" {
     condition     = length(google_secret_manager_secret_iam_member.access) == 0
     error_message = "nobody may read or write the container by default."
   }
+  assert {
+    condition     = length(google_secret_manager_secret.this[0].rotation) == 0 && length(google_secret_manager_secret.this[0].topics) == 0
+    error_message = "rotation is off by default, with no notification topic: it needs a rotator."
+  }
+}
+
+run "rotation_enabled" {
+  command = plan
+  variables {
+    rotation = {
+      enabled            = true
+      period             = "2592000s"
+      next_rotation_time = "2027-01-01T00:00:00Z"
+      topic_id           = "projects/acme-uat/topics/secret-rotation"
+    }
+  }
+
+  assert {
+    condition     = google_secret_manager_secret.this[0].rotation[0].rotation_period == "2592000s" && google_secret_manager_secret.this[0].rotation[0].next_rotation_time == "2027-01-01T00:00:00Z"
+    error_message = "rotation must carry the period and the first rotation time."
+  }
+  assert {
+    condition     = length(google_secret_manager_secret.this[0].topics) == 1 && google_secret_manager_secret.this[0].topics[0].name == "projects/acme-uat/topics/secret-rotation"
+    error_message = "rotation must publish to topic_id."
+  }
+}
+
+run "rotation_settings_ignored_while_disabled" {
+  command = plan
+  variables {
+    rotation = { period = "2592000s", topic_id = "projects/acme-uat/topics/secret-rotation" }
+  }
+
+  assert {
+    condition     = length(google_secret_manager_secret.this[0].rotation) == 0 && length(google_secret_manager_secret.this[0].topics) == 0
+    error_message = "rotation settings must have no effect until rotation.enabled is true."
+  }
 }
 
 run "naming_and_labels" {
@@ -251,6 +288,54 @@ run "rejects_automatic_key_with_pinned_locations" {
     replication = { locations = { us-east1 = {} } }
   }
   expect_failures = [var.encryption]
+}
+
+run "rejects_rotation_without_period" {
+  command = plan
+  variables {
+    rotation = { enabled = true, next_rotation_time = "2027-01-01T00:00:00Z", topic_id = "projects/acme-uat/topics/secret-rotation" }
+  }
+  expect_failures = [var.rotation]
+}
+
+run "rejects_rotation_without_topic" {
+  command = plan
+  variables {
+    rotation = { enabled = true, period = "2592000s", next_rotation_time = "2027-01-01T00:00:00Z" }
+  }
+  expect_failures = [var.rotation]
+}
+
+run "rejects_rotation_without_next_rotation_time" {
+  command = plan
+  variables {
+    rotation = { enabled = true, period = "2592000s", topic_id = "projects/acme-uat/topics/secret-rotation" }
+  }
+  expect_failures = [var.rotation]
+}
+
+run "rejects_rotation_period_too_short" {
+  command = plan
+  variables { rotation = { period = "60s" } }
+  expect_failures = [var.rotation]
+}
+
+run "rejects_malformed_rotation_period" {
+  command = plan
+  variables { rotation = { period = "30d" } }
+  expect_failures = [var.rotation]
+}
+
+run "rejects_malformed_next_rotation_time" {
+  command = plan
+  variables { rotation = { next_rotation_time = "2027-01-01 00:00" } }
+  expect_failures = [var.rotation]
+}
+
+run "rejects_malformed_rotation_topic" {
+  command = plan
+  variables { rotation = { topic_id = "secret-rotation" } }
+  expect_failures = [var.rotation]
 }
 
 run "rejects_malformed_version_destroy_ttl" {

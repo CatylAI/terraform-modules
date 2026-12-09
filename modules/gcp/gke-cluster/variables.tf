@@ -115,20 +115,23 @@ variable "maintenance_window" {
 }
 
 variable "control_plane" {
-  description = "How the control plane is reached. Only the DNS-based endpoint exists; the IP endpoints are off. The endpoint is IAM-gated and, by default, accepts traffic only from inside Google Cloud and the VPC. external_access opens it to any address, still behind IAM, for a deploy job on GitHub-hosted runners: an MS-5.3 opening, so enabled = true requires a justification of at least 20 characters."
+  description = "How people and pipelines reach the control plane (ADR-0024). The IP endpoints are always off; the DNS-based endpoint is the only way in. dns_access.enabled (default true) lets user traffic through the DNS-based endpoint (the provider's allow_external_traffic, gcloud --enable-dns-access). The endpoint resolves from any network that can reach Google Cloud APIs, and every request must carry IAM credentials with container.clusters.connect (roles/container.developer or roles/container.viewer); Kubernetes tokens and client certificates are refused on it. Fence it further with VPC Service Controls around container.googleapis.com. Setting dns_access.enabled = false leaves no user-reachable control plane at all, only Google-managed services: a deliberate lockdown, not a hardening step."
   type = object({
-    external_access = optional(object({
-      enabled       = optional(bool, false)
-      justification = optional(string)
+    dns_access = optional(object({
+      enabled = optional(bool, true)
     }), {})
   })
   default  = {}
   nullable = false
+}
 
-  validation {
-    condition     = !var.control_plane.external_access.enabled || try(length(trimspace(var.control_plane.external_access.justification)), 0) >= 20
-    error_message = "control_plane.external_access.enabled = true needs a justification of at least 20 characters (module-standard MS-5.3)."
-  }
+variable "binary_authorization" {
+  description = "Binary Authorization (module-standard MS-5.6, ADR-0022). When enabled (the default), the cluster enforces the project's singleton Binary Authorization policy on every pod (evaluation mode PROJECT_SINGLETON_POLICY_ENFORCE). The policy belongs to the project and is managed in its root; a new project's default policy allows every image, so enabling this changes nothing until the root tightens the policy. Needs the binaryauthorization.googleapis.com API enabled in the project."
+  type = object({
+    enabled = optional(bool, true)
+  })
+  default  = {}
+  nullable = false
 }
 
 variable "encryption" {

@@ -25,13 +25,11 @@ module "cluster" {
   release_channel      = "STABLE"
   maintenance_window   = { start_time = "2026-01-03T04:00:00Z", end_time = "2026-01-03T12:00:00Z", recurrence = "FREQ=WEEKLY;BYDAY=SA,SU" }
 
-  # The deploy job runs on GitHub-hosted runners, so the DNS endpoint takes external traffic.
-  control_plane = {
-    external_access = {
-      enabled       = true
-      justification = "Deploy job runs on GitHub-hosted runners; every call is IAM-authenticated."
-    }
-  }
+  # The DNS-based endpoint takes user traffic, authorized by IAM (the default, ADR-0024).
+  control_plane = { dns_access = { enabled = true } }
+
+  # Enforce the project's Binary Authorization policy (the default, ADR-0022).
+  binary_authorization = { enabled = true }
 
   # Application-layer encryption of Kubernetes Secrets.
   encryption          = { kms_key_name = "projects/acme-prod/locations/us-east1/keyRings/gke/cryptoKeys/secrets" }
