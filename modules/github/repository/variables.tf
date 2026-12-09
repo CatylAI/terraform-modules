@@ -174,8 +174,13 @@ variable "default_branch_ruleset" {
     Ruleset on the default branch (~DEFAULT_BRANCH). It always requires a pull request and blocks
     force pushes and branch deletion; turn the ruleset off (enabled = false) rather than those
     rules, for example where an organisation ruleset already covers the branch. Defaults: one
-    approval, code-owner review, stale approvals dismissed on push, no required status checks,
-    no bypass actors.
+    approval, code-owner review, stale approvals dismissed on push, approval of the most recent
+    push by someone other than its author, linear history, signed commits, no required status
+    checks, no bypass actors (ADR-0023).
+
+    bypass_actors: a bypass_mode = "always" actor can push straight past every rule, so it is an
+    opening (MS-5.3) and needs a justification of at least 20 characters. GitHub rulesets have no
+    description, so the justification stays in the root's tfvars, where review sees it.
 
     required_status_checks is keyed by the check name. A required check never reports on a pull
     request opened with GITHUB_TOKEN (release-please and other bots), so requiring one stalls
@@ -187,18 +192,19 @@ variable "default_branch_ruleset" {
     required_approving_review_count   = optional(number, 1)
     require_code_owner_review         = optional(bool, true)
     dismiss_stale_reviews_on_push     = optional(bool, true)
-    require_last_push_approval        = optional(bool, false)
+    require_last_push_approval        = optional(bool, true)
     required_review_thread_resolution = optional(bool, false)
     required_status_checks = optional(map(object({
       integration_id = optional(number)
     })), {})
     strict_required_status_checks = optional(bool, false)
-    required_linear_history       = optional(bool, false)
-    required_signatures           = optional(bool, false)
+    required_linear_history       = optional(bool, true)
+    required_signatures           = optional(bool, true)
     bypass_actors = optional(map(object({
-      actor_type  = string
-      actor_id    = optional(number)
-      bypass_mode = optional(string, "pull_request")
+      actor_type    = string
+      actor_id      = optional(number)
+      bypass_mode   = optional(string, "pull_request")
+      justification = optional(string)
     })), {})
   })
   default  = {}
@@ -227,6 +233,11 @@ variable "default_branch_ruleset" {
   validation {
     condition     = alltrue([for a in values(var.default_branch_ruleset.bypass_actors) : contains(["always", "pull_request", "exempt"], a.bypass_mode)])
     error_message = "default_branch_ruleset.bypass_actors bypass_mode must be one of: always, pull_request, exempt."
+  }
+
+  validation {
+    condition     = alltrue([for a in values(var.default_branch_ruleset.bypass_actors) : a.bypass_mode != "always" || length(trimspace(a.justification == null ? "" : a.justification)) >= 20])
+    error_message = "default_branch_ruleset.bypass_actors with bypass_mode = \"always\" need a justification of at least 20 characters (module-standard MS-5.3)."
   }
 }
 
@@ -257,7 +268,7 @@ variable "labels" {
 }
 
 variable "actions_variables" {
-  description = "GitHub Actions repository variables, keyed by variable name. Values are plain text that anyone with read access can see, so secrets never go here (MS-6.2): set Actions secrets out of band. Names that look like secrets are rejected."
+  description = "GitHub Actions repository variables, keyed by variable name. Values are plain text that anyone with read access can see, so secrets never go here (MS-6.2): set Actions secrets out of band. Names with SECRET, TOKEN, PASSWORD, PASSWD or PRIVATE_KEY as an underscore-separated word are rejected (API_TOKEN, not TOKENIZER_MODEL)."
   type        = map(string)
   default     = {}
   nullable    = false
@@ -268,8 +279,9 @@ variable "actions_variables" {
   }
 
   validation {
-    condition     = alltrue([for k in keys(var.actions_variables) : !can(regex("(?i)(SECRET|TOKEN|PASSWORD|PASSWD|PRIVATE_KEY)", k))])
-    error_message = "actions_variables names must not contain SECRET, TOKEN, PASSWORD, PASSWD or PRIVATE_KEY. Variables are plain text; set secrets out of band (module-standard MS-6.2)."
+    # Whole underscore-separated segments only, so API_TOKEN is rejected and TOKENIZER_MODEL is not.
+    condition     = alltrue([for k in keys(var.actions_variables) : !can(regex("(?i)(^|_)(SECRETS?|TOKENS?|PASSWORDS?|PASSWD|PRIVATE_KEYS?)(_|$)", k))])
+    error_message = "actions_variables names must not contain SECRET, TOKEN, PASSWORD, PASSWD or PRIVATE_KEY as an underscore-separated word. Variables are plain text; set secrets out of band (module-standard MS-6.2)."
   }
 }
 

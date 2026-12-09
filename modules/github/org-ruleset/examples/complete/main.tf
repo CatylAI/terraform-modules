@@ -14,12 +14,16 @@ module "ruleset" {
   enabled      = true
   target       = "branch"
   enforcement  = "active"
+  # Required, 20+ characters, only when enforcement is "evaluate" or "disabled" (MS-5.3).
+  enforcement_justification = null
 
   conditions = {
     ref_name = {
       include = ["~DEFAULT_BRANCH", "refs/heads/release/*"]
       exclude = []
     }
+    # Or target by numeric id instead, which survives a rename: repository_id = [123456789].
+    # Exactly one of repository_name and repository_id is set.
     repository_name = {
       include = ["storefront", "orders-*"]
       exclude = ["orders-sandbox"]
@@ -27,7 +31,12 @@ module "ruleset" {
   }
 
   bypass_actors = {
-    org-admins  = { actor_type = "OrganizationAdmin", bypass_mode = "always" } # break-glass, in the audit log
+    # bypass_mode = "always" is an opening (MS-5.3): it needs a justification of 20+ characters.
+    org-admins = {
+      actor_type    = "OrganizationAdmin"
+      bypass_mode   = "always"
+      justification = "Break-glass for a broken default branch; every use is reviewed from the audit log"
+    }
     release-app = { actor_type = "Integration", actor_id = 123456, bypass_mode = "pull_request" }
   }
 
@@ -37,7 +46,7 @@ module "ruleset" {
     creation                = false
     update                  = false
     required_linear_history = true
-    required_signatures     = false
+    required_signatures     = true
     pull_request = {
       enabled                           = true
       required_approving_review_count   = 2
