@@ -28,8 +28,16 @@ module "network" {
 
   ip_allocation = { pool = "10.0.0.0/12", exclude = ["10.15.0.0/16"] }
 
-  # Private nodes reach the internet through one reserved address.
-  nat = { enabled = true, region = "us-east1", static_address = true }
+  # Private nodes reach the internet through one reserved address, with ports allocated per VM
+  # on demand.
+  nat = {
+    enabled                 = true
+    region                  = "us-east1"
+    static_address          = true
+    dynamic_port_allocation = true
+    min_ports_per_vm        = 64
+    max_ports_per_vm        = 4096
+  }
 
   # Cloud SQL with a private address only.
   private_services_access = { enabled = true, prefix_length = 20 }
