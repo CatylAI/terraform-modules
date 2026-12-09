@@ -174,6 +174,16 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
     safer than an apply that loosens a live organisation. Retire such a module with
     `removed { lifecycle { destroy = false } }`.
 
+- **MS-5.5** **At least two zones by default** (ADR-0021). Where a resource can run in one zone
+  or several, the default spans at least two zones of one region: Cloud SQL `REGIONAL`, GKE
+  regional clusters, regional (never zonal) buckets, disks and instance groups. A single-zone
+  setting is an explicit override in a non-production root's tfvars. A second region, cross-region
+  replicas and multi-region or dual-region storage are not defaults: they are capacity (MS-14)
+  and wait until scale and demand warrant them. **[test]**
+- **MS-5.6** **Supply chain** (ADR-0022). Compute that runs images (Cloud Run, GKE) enforces the
+  project's Binary Authorization policy by default. The policy itself is the project's, managed
+  in its root, so a module never ships a policy of its own.
+
 ## MS-6 Invariants (no knob, ever)
 
 1. No module creates a service-account key or any long-lived credential. **[gate]**: grep for
@@ -314,13 +324,15 @@ applies to `modules/aws/` when it is used.
   backups and private networking are on by default at every scale (MS-5). Anything that
   reserves capacity or multiplies cost has a default of the smallest correct value, and growth is
   reached by changing inputs in tfvars, never by changing or replacing a module. That includes
-  minimum instances, high-availability replicas, machine tiers, committed throughput and
-  regional redundancy.
+  minimum instances, read replicas, machine tiers, committed throughput and a second region.
+  Redundancy across zones within one region is not capacity: it is safety (MS-5.5).
 - **MS-14.2** A module never reserves capacity by default. A minimum instance count above zero,
-  an HA standby or a second region is an explicit input, and the module's README states its cost
-  shape.
-- **MS-14.3** Every default that accumulates data has a bounded retention by default:
-  noncurrent object versions, soft-deleted objects, logs, backups and images. An unbounded
+  a read replica or a second region is an explicit input, and the module's README states its cost
+  shape. A zonal standby required by MS-5.5 is the one exception, and its README cost shape says
+  so.
+- **MS-14.3** Every default that accumulates history has a bounded retention by default:
+  noncurrent object versions, soft-deleted objects, logs, backups, images and time-partitioned
+  data. Live current-state data (a table, an object's current version) is never expired by default. An unbounded
   setting is allowed only as an explicit override (for example `noncurrent_retention_days = 0`).
   **[test]**
 - **MS-14.4** Growth paths are tested. A module's `examples/complete` and tests include the
