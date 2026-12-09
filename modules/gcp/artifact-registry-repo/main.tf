@@ -65,6 +65,12 @@ resource "google_artifact_registry_repository" "this" {
     immutable_tags = var.immutable_tags
   }
 
+  # INHERITED follows the project's scanning setting; scanning runs once the root enables
+  # containerscanning.googleapis.com. DISABLED opts this repository out.
+  vulnerability_scanning_config {
+    enablement_config = var.vulnerability_scanning.enabled ? "INHERITED" : "DISABLED"
+  }
+
   dynamic "cleanup_policies" {
     for_each = local.cleanup_policies
     content {
