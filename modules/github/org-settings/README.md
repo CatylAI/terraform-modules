@@ -78,15 +78,17 @@ one), and `patterns_allowed` unless `allowed_actions = "selected"`.
 
 - **Two-factor authentication.** The github provider (6.x) cannot set the organisation's
   two-factor requirement; GitHub's REST API exposes it read-only, and the `github_organization`
-  data source reports it as `two_factor_requirement_enabled`. The module reads it in a `check`
-  block named `two_factor_required` and warns on every plan while it is off; the plan still
-  succeeds. Turn it on in the organisation's settings page. Doing so removes every member, outside
-  collaborator and bot account without 2FA, so check the member list first.
+  data source reports it as `two_factor_requirement_enabled`. Set `two_factor_check = { enabled =
+  true }` to verify it on every plan through the `two_factor_required` check block, which warns
+  while it is off. Turn the requirement on in the organisation's settings page. Doing so removes
+  every member, outside collaborator and bot account without 2FA, so check the member list first.
 
-  The read needs a token that is an organisation owner's: GitHub hides the setting from anyone
-  else, so a non-owner token also sees `false` and warns. The provider fills the attribute only
-  with `summary_only = false`, so the read also lists the organisation's repositories and members
-  on each plan. A read that fails, for example on a token without member access, is a warning too.
+  The check is off by default because the read needs an organisation owner's token (GitHub hides
+  the setting from anyone else) and, with the `summary_only = false` the attribute requires, lists
+  the organisation's repositories and members on each plan. A least-privilege CI token, such as a
+  GitHub App's, cannot make the read; inside a check block that turns into a deferred read, so the
+  plan never reports `No changes` and a drift job stays red. Turn it on only where the plan runs
+  as an owner, and there a failed read is an error.
 - **Organisation Actions variables and secrets.** They are separate resources
   (`github_actions_organization_variable`) and a separate concern. Secrets never belong in a
   module (MS-6.2).
@@ -263,6 +265,7 @@ and the module sends none.
 | [github_actions_organization_permissions.this](https://registry.terraform.io/providers/integrations/github/latest/docs/resources/actions_organization_permissions) | resource |
 | [github_actions_organization_workflow_permissions.this](https://registry.terraform.io/providers/integrations/github/latest/docs/resources/actions_organization_workflow_permissions) | resource |
 | [github_organization_settings.this](https://registry.terraform.io/providers/integrations/github/latest/docs/resources/organization_settings) | resource |
+| [github_organization.this](https://registry.terraform.io/providers/integrations/github/latest/docs/data-sources/organization) | data source |
 
 ## Inputs
 
@@ -277,6 +280,7 @@ and the module sends none.
 | member_privileges | What organisation members (not owners) may do. Defaults: base permission none, so a member reaches a repository only through a team or a direct grant (ADR-0023); members may create private repositories but not public ones; no forking of private repositories; no GitHub Pages sites. create_internal_repositories applies to GitHub Enterprise Cloud organisations only; the provider does not send it for any other plan. | ```object({ default_repository_permission = optional(string, "none") create_repositories = optional(bool, true) create_public_repositories = optional(bool, false) create_private_repositories = optional(bool, true) create_internal_repositories = optional(bool, false) fork_private_repositories = optional(bool, false) create_pages = optional(bool, false) create_public_pages = optional(bool, false) create_private_pages = optional(bool, false) })``` | `{}` | no |
 | new_repository_security | Security features turned on for repositories created after this is applied. Existing repositories keep their own settings; manage those per repository. Defaults: dependency graph, Dependabot alerts, Dependabot security updates, secret scanning and push protection on; Advanced Security off (paid). On private repositories, secret scanning and push protection need GitHub Secret Protection on the owner's plan: turn both off explicitly where the plan lacks it. | ```object({ dependency_graph = optional(bool, true) dependabot_alerts = optional(bool, true) dependabot_security_updates = optional(bool, true) secret_scanning = optional(bool, true) secret_scanning_push_protection = optional(bool, true) advanced_security = optional(bool, false) })``` | `{}` | no |
 | profile | Public profile of the organisation: display name, description, public email, blog URL, company, location and Twitter username. Null leaves a field out. The provider never sends an empty value, so neither null nor "" clears a field that is set on GitHub; set every field GitHub already shows to its current value, or the plan shows a change on every run. | ```object({ display_name = optional(string) description = optional(string) email = optional(string) blog = optional(string) company = optional(string) location = optional(string) twitter_username = optional(string) })``` | `{}` | no |
+| two_factor_check | Verify on every plan that the organisation requires two-factor authentication, which the github provider can read but not set. Off by default: the read needs an organisation owner's token and lists every repository and member, so a least-privilege CI token (a GitHub App) cannot make it. Turn it on only in a root that plans with an owner's token, where a failed read is an error. | ```object({ enabled = optional(bool, false) })``` | `{}` | no |
 | workflow_permissions | Default permissions of the GITHUB_TOKEN in every repository of the organisation. Defaults: read-only token, and workflows may not approve pull requests. A repository can still raise its own token's permissions in a workflow's permissions block. | ```object({ default_workflow_permissions = optional(string, "read") can_approve_pull_request_reviews = optional(bool, false) })``` | `{}` | no |
 
 ## Outputs
