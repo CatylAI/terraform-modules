@@ -117,6 +117,20 @@ variable "message_retention_days" {
   }
 }
 
+variable "message_storage_policy" {
+  description = "Data residency: the regions where messages published to the topic and the dead-letter topic may be stored, e.g. [\"us-east1\", \"us-central1\"]. Publishes from other regions are routed to an allowed one. enforce_in_transit = true also fails publish and subscribe calls made in regions outside the list. Null: no restriction beyond any organisation policy."
+  type = object({
+    allowed_persistence_regions = list(string)
+    enforce_in_transit          = optional(bool, false)
+  })
+  default = null
+
+  validation {
+    condition     = var.message_storage_policy == null || try(length(var.message_storage_policy.allowed_persistence_regions) > 0 && alltrue([for r in var.message_storage_policy.allowed_persistence_regions : can(regex("^[a-z]+-[a-z]+[0-9]+$", r))]), false)
+    error_message = "message_storage_policy.allowed_persistence_regions must list at least one region name, e.g. us-east1; an empty list allows nowhere."
+  }
+}
+
 variable "publishers" {
   description = "Principals granted roles/pubsub.publisher on the topic, keyed by a stable member name, so a principal created in the same apply can be granted. Each is an additive binding. Nobody can publish by default. Public principals are rejected."
   type        = map(string)

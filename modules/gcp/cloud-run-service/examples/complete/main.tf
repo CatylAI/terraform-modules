@@ -36,6 +36,9 @@ module "webhook" {
     egress     = "PRIVATE_RANGES_ONLY"
   }
 
+  # Enforce the project's default Binary Authorization policy, managed in the project's root.
+  binary_authorization = { enabled = true }
+
   request_timeout_seconds = 30
   encryption              = { kms_key_name = "projects/acme-prod/locations/us-east1/keyRings/run/cryptoKeys/webhook" }
   deletion_protection     = { enabled = true }

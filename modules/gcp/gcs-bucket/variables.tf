@@ -41,7 +41,7 @@ variable "project_id" {
 }
 
 variable "location" {
-  description = "Bucket location in upper case, e.g. US-EAST1, US or a dual-region. Required: it differs per deployment and cannot be changed later."
+  description = "Bucket location in upper case. Use a region, e.g. US-EAST1: its data spans the region's zones (MS-5.5). A dual-region or multi-region (e.g. US) is only for a residency requirement or cross-region disaster recovery, not the default path (ADR-0021). Required: it differs per deployment and cannot be changed later."
   type        = string
 
   validation {

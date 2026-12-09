@@ -28,6 +28,9 @@ module "images" {
 
   encryption = { kms_key_name = "projects/acme-kms/locations/us-east1/keyRings/images/cryptoKeys/orders" }
 
+  # Scanning runs once the project enables containerscanning.googleapis.com.
+  vulnerability_scanning = { enabled = true }
+
   access = {
     # CI pushes; nothing else can.
     ci = {

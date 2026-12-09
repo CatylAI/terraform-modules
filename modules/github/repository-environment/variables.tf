@@ -109,12 +109,18 @@ variable "deployment_branch_policy" {
 }
 
 variable "admin_bypass" {
-  description = "Whether admins may bypass the environment's protection rules. Set when the environment is created, then not managed: a GitHub App token can't read it and its updates reset it to true (README, Admin bypass). Default off."
+  description = "Whether admins may bypass the environment's protection rules. Default off. Turning it on is an opening (MS-5.3): it needs a justification of at least 20 characters, which stays in the root's tfvars because an environment has no description. Set when the environment is created, then not managed (ignore_changes): a GitHub App token can't read it and its updates reset it to true, so verify it with a user token (README, Admin bypass)."
   type = object({
-    enabled = optional(bool, false)
+    enabled       = optional(bool, false)
+    justification = optional(string)
   })
   default  = {}
   nullable = false
+
+  validation {
+    condition     = !var.admin_bypass.enabled || length(trimspace(var.admin_bypass.justification == null ? "" : var.admin_bypass.justification)) >= 20
+    error_message = "admin_bypass.enabled = true needs admin_bypass.justification of at least 20 characters (module-standard MS-5.3)."
+  }
 }
 
 variable "variables" {

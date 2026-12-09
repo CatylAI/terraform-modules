@@ -46,6 +46,14 @@ resource "google_pubsub_topic" "this" {
 
   message_retention_duration = var.message_retention_days == null ? null : "${var.message_retention_days * local.day}s"
 
+  dynamic "message_storage_policy" {
+    for_each = var.message_storage_policy == null ? [] : [var.message_storage_policy]
+    content {
+      allowed_persistence_regions = message_storage_policy.value.allowed_persistence_regions
+      enforce_in_transit          = message_storage_policy.value.enforce_in_transit
+    }
+  }
+
   lifecycle {
     precondition {
       condition     = can(regex("^[A-Za-z][A-Za-z0-9._~+%-]{2,222}$", module.context.name)) && !startswith(lower(module.context.name), "goog")
@@ -113,6 +121,14 @@ resource "google_pubsub_topic" "dead_letter" {
   deletion_policy = local.deletion_policy
 
   message_retention_duration = var.dead_letter.topic_retention_days == null ? null : "${var.dead_letter.topic_retention_days * local.day}s"
+
+  dynamic "message_storage_policy" {
+    for_each = var.message_storage_policy == null ? [] : [var.message_storage_policy]
+    content {
+      allowed_persistence_regions = message_storage_policy.value.allowed_persistence_regions
+      enforce_in_transit          = message_storage_policy.value.enforce_in_transit
+    }
+  }
 }
 
 resource "google_pubsub_subscription" "dead_letter" {
