@@ -112,3 +112,21 @@ resource "github_actions_organization_workflow_permissions" "this" {
     prevent_destroy = true
   }
 }
+
+# Two-factor authentication is an organisation setting the github provider can read but not set,
+# so the module warns instead of managing it. A check block reports a failed assertion, and an
+# error reading its scoped data source, as a warning: the plan still succeeds. The read lists every
+# repository and member, because the provider fills two_factor_requirement_enabled only when
+# summary_only is false (github 6.13). GitHub returns the setting to organisation owners only, so
+# a token that is not an owner's also sees false and warns. A disabled module has no organisation
+# to read; the empty name makes the read fail, which is again only a warning.
+check "two_factor_required" {
+  data "github_organization" "this" {
+    name = var.enabled ? one(github_actions_organization_permissions.this[*].id) : ""
+  }
+
+  assert {
+    condition     = !var.enabled || data.github_organization.this.two_factor_requirement_enabled == true
+    error_message = "The organisation does not require two-factor authentication for its members. Turn it on in the organisation's Authentication security settings; the github provider cannot set it."
+  }
+}

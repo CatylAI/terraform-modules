@@ -13,8 +13,10 @@ locals {
   # are not kebab-case ("Release branches: protect"), so a live ruleset adopts with no rename.
   ruleset_name = coalesce(var.ruleset_name, var.name)
 
-  rules        = var.rules
-  pull_request = local.rules.pull_request != null && try(local.rules.pull_request.enabled, false) ? [local.rules.pull_request] : []
+  rules = var.rules
+  # The pull request rule is on by default, but only a branch ruleset carries it: tags are never
+  # merged through a pull request.
+  pull_request = var.target == "branch" && try(local.rules.pull_request.enabled, false) ? [local.rules.pull_request] : []
 }
 
 resource "github_organization_ruleset" "this" {
@@ -25,13 +27,20 @@ resource "github_organization_ruleset" "this" {
   enforcement = var.enforcement
 
   conditions {
+    # Exactly one of repository_name and repository_id is set (validated).
+    repository_id = var.conditions.repository_id
+
     ref_name {
       include = var.conditions.ref_name.include
       exclude = var.conditions.ref_name.exclude
     }
-    repository_name {
-      include = var.conditions.repository_name.include
-      exclude = var.conditions.repository_name.exclude
+
+    dynamic "repository_name" {
+      for_each = var.conditions.repository_name == null ? [] : [var.conditions.repository_name]
+      content {
+        include = repository_name.value.include
+        exclude = repository_name.value.exclude
+      }
     }
   }
 

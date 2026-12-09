@@ -29,10 +29,12 @@ and are never derived from `context`.
 |---|---|---|
 | Visibility | none: required | `visibility = "public" \| "private" \| "internal"` |
 | Default-branch ruleset | on, enforcement `active`, on `~DEFAULT_BRANCH` | `default_branch_ruleset = { enabled = false }`, for example where an organisation ruleset already covers the branch |
-| Pull request before merging | required; 1 approval; code-owner review; stale approvals dismissed | `default_branch_ruleset = { required_approving_review_count = 0, require_code_owner_review = false, ... }`. The pull request itself has no switch |
+| Pull request before merging | required; 1 approval; code-owner review; stale approvals dismissed; the most recent push approved by someone other than its author | `default_branch_ruleset = { required_approving_review_count = 0, require_code_owner_review = false, require_last_push_approval = false, ... }`. The pull request itself has no switch |
+| Linear history | required: merge commits can't land on the default branch | `default_branch_ruleset = { required_linear_history = false }` |
+| Signed commits | required: every commit on the default branch carries a verified signature | `default_branch_ruleset = { required_signatures = false }`; read the note below first |
 | Force pushes and branch deletion | blocked | none (turn the ruleset off instead) |
 | Required status checks | none | `default_branch_ruleset = { required_status_checks = { <check name> = { integration_id = <app id> } } }`; read the warning below first |
-| Ruleset bypass | nobody | `default_branch_ruleset = { bypass_actors = { <name> = { actor_type, actor_id, bypass_mode } } }` |
+| Ruleset bypass | nobody | `default_branch_ruleset = { bypass_actors = { <name> = { actor_type, actor_id, bypass_mode } } }`. `bypass_mode = "always"` also needs `justification`, at least 20 characters (MS-5.3) |
 | Secret scanning and push protection | on | `security = { secret_scanning = false, secret_scanning_push_protection = false }` on a private repository without GitHub Secret Protection |
 | Vulnerability (Dependabot) alerts | on | `security = { vulnerability_alerts = false }` |
 | Destroy | archives the repository and keeps its history | `deletion_protection = { enabled = false }` deletes it on destroy |
@@ -56,6 +58,37 @@ cannot merge. Before you require a check, either make sure it reports on every p
 Pin `integration_id` to the app that must report the check (15368 is GitHub Actions), so another
 app cannot satisfy it.
 
+### Strict ruleset defaults, and turning one off
+
+The default-branch ruleset requires linear history, signed commits and approval of the most
+recent push (ADR-0023). A root that needs the older behavior sets the value explicitly, where
+review sees it:
+
+```hcl
+default_branch_ruleset = {
+  required_linear_history    = false
+  required_signatures        = false
+  require_last_push_approval = false
+}
+```
+
+- **Linear history** turns off the merge-commit button on the default branch. Squash and rebase
+  still work; set `merge = { allow_merge_commit = false }` so the option is not offered at all.
+- **Signed commits** reject any commit without a verified signature. Commits GitHub makes itself
+  (a squash or rebase merge in the web UI, and commits made through the API with an App token)
+  are signed by GitHub. A person or bot that pushes straight to the default branch must sign.
+- **Last push approval** means the person who pushed last can't be the approver. With
+  `required_approving_review_count = 0` a lone maintainer may still be blocked; set it to `false`
+  for a one-person repository.
+
+### Bypass actors are an opening
+
+`bypass_mode = "pull_request"` lets an actor skip the rules only by merging a pull request, and
+`exempt` skips them silently for that actor. `always` lets the actor push past every rule, so the
+module treats it as a dangerous but legitimate opening (MS-5.3): it is accepted only with a
+`justification` of at least 20 characters. A ruleset has no description field, so the
+justification stays in the root's tfvars, where review sees it.
+
 ### Secret scanning on private repositories
 
 On a public repository, secret scanning and push protection are free and always available. On a
@@ -69,11 +102,19 @@ private or internal repository on the combined licence, which needs Advanced Sec
 before secret scanning. With split licensing, the API rejects any `advanced_security` value, and
 on a public repository GitHub manages it itself.
 
+Where an organisation enforces a security configuration (secret scanning, push protection,
+Dependabot alerts and security updates, private vulnerability reporting), GitHub rejects
+per-repository changes to those features. This module leaves them to that configuration and
+manages only what it doesn't cover, which is why it has no Dependabot security-updates resource
+(ADR-0023).
+
 ### No secrets
 
 The module takes no secret value (MS-6.2). Actions variables are plain text that anyone with read
-access can read, so names containing `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD` or `PRIVATE_KEY` are
-rejected. Set Actions secrets out of band, outside Terraform state.
+access can read, so a name with `SECRET`, `TOKEN`, `PASSWORD`, `PASSWD` or `PRIVATE_KEY` (or a
+plural) as a whole underscore-separated word is rejected, in any case: `API_TOKEN` and
+`ssh_private_key` fail, `TOKENIZER_MODEL` passes. Set Actions secrets out of band, outside
+Terraform state.
 
 ## Cost shape
 
@@ -141,7 +182,7 @@ creating it fails.
 
 | Pillar | Default | Trade-off |
 |---|---|---|
-| Security | Pull request and code-owner review on the default branch, force pushes and deletion blocked, no bypass actors, secret scanning and push protection, vulnerability alerts, private forking off, no secret inputs | Secret scanning on private repositories needs a paid plan, so it is an explicit off switch rather than a silent failure |
+| Security | Pull request, code-owner review and last-push approval on the default branch, linear history, signed commits, force pushes and deletion blocked, no bypass actors (an `always` bypass needs a justification), secret scanning and push protection, vulnerability alerts, private forking off, no secret inputs | Secret scanning on private repositories needs a paid plan, so it is an explicit off switch rather than a silent failure. Signed commits and last-push approval add friction for people who push unsigned commits and for one-person repositories; both are explicit off switches |
 | Reliability | Destroy archives the repository and keeps its history; the default branch cannot be deleted or rewritten | An archived repository keeps its name, so recreating one with the same name needs it deleted by hand first |
 | Cost optimization | Nothing paid is required: every default is free on a public repository, and paid private-repository features can be turned off | None |
 | Operational excellence | One input shape across modules; labels keyed by stable names, so renaming a label is an in-place change; required checks off by default so bot pull requests do not stall | No required checks by default means CI results are advisory until a root lists them |
@@ -186,9 +227,9 @@ creating it fails.
 | context | Who and where, supplied by the calling root: tenant, environment, component, repo, optional labels, allowed_environments and name_prefix (module-standard MS-3). Validated, but GitHub carries no labels and the repository name ignores it (ADR-0016). | ```object({ tenant = string environment = string component = string repo = string labels = optional(map(string), {}) allowed_environments = optional(list(string)) name_prefix = optional(string) })``` | n/a | yes |
 | name | Logical name of this instance, kebab-case. It is also the repository name, verbatim with no prefix (ADR-0016), unless repository_name is set. | `string` | n/a | yes |
 | visibility | Repository visibility: public, private or internal (internal needs GitHub Enterprise Cloud). Required: it decides which security features the owner's plan can turn on. | `string` | n/a | yes |
-| actions_variables | GitHub Actions repository variables, keyed by variable name. Values are plain text that anyone with read access can see, so secrets never go here (MS-6.2): set Actions secrets out of band. Names that look like secrets are rejected. | `map(string)` | `{}` | no |
+| actions_variables | GitHub Actions repository variables, keyed by variable name. Values are plain text that anyone with read access can see, so secrets never go here (MS-6.2): set Actions secrets out of band. Names with SECRET, TOKEN, PASSWORD, PASSWD or PRIVATE_KEY as an underscore-separated word are rejected (API_TOKEN, not TOKENIZER_MODEL). | `map(string)` | `{}` | no |
 | contributions | Contribution settings. Private forking off, so code in a private or internal repository stays in it; ignored for public repositories, where GitHub always allows forks. Web commit sign-off off. | ```object({ allow_forking = optional(bool, false) web_commit_signoff_required = optional(bool, false) })``` | `{}` | no |
-| default_branch_ruleset | Ruleset on the default branch (~DEFAULT_BRANCH). It always requires a pull request and blocks force pushes and branch deletion; turn the ruleset off (enabled = false) rather than those rules, for example where an organisation ruleset already covers the branch. Defaults: one approval, code-owner review, stale approvals dismissed on push, no required status checks, no bypass actors.  required_status_checks is keyed by the check name. A required check never reports on a pull request opened with GITHUB_TOKEN (release-please and other bots), so requiring one stalls those pull requests. Pin integration_id to the app that must report the check. | ```object({ enabled = optional(bool, true) name = optional(string, "default-branch") required_approving_review_count = optional(number, 1) require_code_owner_review = optional(bool, true) dismiss_stale_reviews_on_push = optional(bool, true) require_last_push_approval = optional(bool, false) required_review_thread_resolution = optional(bool, false) required_status_checks = optional(map(object({ integration_id = optional(number) })), {}) strict_required_status_checks = optional(bool, false) required_linear_history = optional(bool, false) required_signatures = optional(bool, false) bypass_actors = optional(map(object({ actor_type = string actor_id = optional(number) bypass_mode = optional(string, "pull_request") })), {}) })``` | `{}` | no |
+| default_branch_ruleset | Ruleset on the default branch (~DEFAULT_BRANCH). It always requires a pull request and blocks force pushes and branch deletion; turn the ruleset off (enabled = false) rather than those rules, for example where an organisation ruleset already covers the branch. Defaults: one approval, code-owner review, stale approvals dismissed on push, approval of the most recent push by someone other than its author, linear history, signed commits, no required status checks, no bypass actors (ADR-0023).  bypass_actors: a bypass_mode = "always" actor can push straight past every rule, so it is an opening (MS-5.3) and needs a justification of at least 20 characters. GitHub rulesets have no description, so the justification stays in the root's tfvars, where review sees it.  required_status_checks is keyed by the check name. A required check never reports on a pull request opened with GITHUB_TOKEN (release-please and other bots), so requiring one stalls those pull requests. Pin integration_id to the app that must report the check. | ```object({ enabled = optional(bool, true) name = optional(string, "default-branch") required_approving_review_count = optional(number, 1) require_code_owner_review = optional(bool, true) dismiss_stale_reviews_on_push = optional(bool, true) require_last_push_approval = optional(bool, true) required_review_thread_resolution = optional(bool, false) required_status_checks = optional(map(object({ integration_id = optional(number) })), {}) strict_required_status_checks = optional(bool, false) required_linear_history = optional(bool, true) required_signatures = optional(bool, true) bypass_actors = optional(map(object({ actor_type = string actor_id = optional(number) bypass_mode = optional(string, "pull_request") justification = optional(string) })), {}) })``` | `{}` | no |
 | deletion_protection | When enabled, destroying the module archives the repository and keeps its history (archive_on_destroy) instead of deleting it. Off deletes the repository on destroy. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
 | description | Short description shown on the repository page. Null leaves it empty. | `string` | `null` | no |
 | enabled | Set false to create nothing. Every output is then null. | `bool` | `true` | no |
