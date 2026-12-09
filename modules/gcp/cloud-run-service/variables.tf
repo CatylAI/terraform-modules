@@ -52,7 +52,7 @@ variable "region" {
 }
 
 variable "image" {
-  description = "Container image to run, pinned by digest (<registry>/<repo>/<image>@sha256:<digest>) or by tag. No default: the deploy pipeline supplies it."
+  description = "Image for the service's first revision, pinned by digest (<registry>/<repo>/<image>@sha256:<digest>) or by tag. After creation the deploy pipeline owns the image (gcloud run deploy) and changes here are ignored (ADR-0019)."
   type        = string
 
   validation {
@@ -144,10 +144,21 @@ variable "secret_env" {
 }
 
 variable "probes" {
-  description = "Health checks. Startup waits for path_deep (dependencies reachable) before the instance takes traffic; liveness polls path and restarts an instance that stops answering."
+  description = "Health checks. Startup waits for path_deep (dependencies reachable) before the instance takes traffic; liveness polls path and restarts an instance that stops answering. Both are on by default (12-factor IX); timings are per probe."
   type = object({
     path      = optional(string, "/health")
     path_deep = optional(string, "/health?deep=true")
+    startup = optional(object({
+      period_seconds    = optional(number, 5)
+      timeout_seconds   = optional(number, 3)
+      failure_threshold = optional(number, 24)
+    }), {})
+    liveness = optional(object({
+      enabled           = optional(bool, true)
+      period_seconds    = optional(number, 30)
+      timeout_seconds   = optional(number, 5)
+      failure_threshold = optional(number, 3)
+    }), {})
   })
   default  = {}
   nullable = false
@@ -155,6 +166,36 @@ variable "probes" {
   validation {
     condition     = startswith(var.probes.path, "/") && startswith(var.probes.path_deep, "/")
     error_message = "probes paths must start with /."
+  }
+
+  validation {
+    condition = alltrue([for p in [var.probes.startup, var.probes.liveness] :
+      p.period_seconds >= 1 && p.period_seconds <= 240 && p.timeout_seconds >= 1 && p.timeout_seconds <= p.period_seconds && p.failure_threshold >= 1
+    ])
+    error_message = "probe period_seconds must be 1 to 240, timeout_seconds from 1 up to period_seconds, and failure_threshold at least 1."
+  }
+}
+
+variable "custom_audiences" {
+  description = "Extra audiences an identity token may carry besides the service URL, e.g. a stable audience for Pub/Sub push that survives a URL change. Empty: the service URL only."
+  type        = list(string)
+  default     = []
+  nullable    = false
+
+  validation {
+    condition     = alltrue([for a in var.custom_audiences : length(trimspace(a)) > 0])
+    error_message = "custom_audiences entries must not be empty."
+  }
+}
+
+variable "execution_environment" {
+  description = "Cloud Run execution environment. Gen2 (default) gives full Linux compatibility and faster CPU and network; null leaves the choice to Cloud Run, for adopting a service that never set it."
+  type        = string
+  default     = "EXECUTION_ENVIRONMENT_GEN2"
+
+  validation {
+    condition     = var.execution_environment == null || contains(["EXECUTION_ENVIRONMENT_GEN1", "EXECUTION_ENVIRONMENT_GEN2"], coalesce(var.execution_environment, "x"))
+    error_message = "execution_environment must be EXECUTION_ENVIRONMENT_GEN1, EXECUTION_ENVIRONMENT_GEN2 or null."
   }
 }
 
@@ -188,7 +229,7 @@ variable "invokers" {
 }
 
 variable "unauthenticated" {
-  description = "Let anyone invoke the service without an identity token, for a public endpoint that authenticates requests itself (a webhook that verifies a signature). An MS-5.3 opening: enabled = true requires a justification of at least 20 characters, and only makes sense with ingress.public."
+  description = "Let anyone invoke the service without an identity token, for a public endpoint that authenticates requests itself (a webhook that verifies a signature, a site backend called from the browser). Turns the service's invoker IAM check off (invoker_iam_disabled) rather than granting allUsers, which domain-restricted sharing forbids (ADR-0020). An MS-5.3 opening: enabled = true requires a justification of at least 20 characters, and only makes sense with ingress.public."
   type = object({
     enabled       = optional(bool, false)
     justification = optional(string)

@@ -260,6 +260,91 @@ run "complete_configuration" {
   }
 }
 
+run "no_push_and_no_topic_retention_by_default" {
+  command = plan
+  variables {
+    subscriptions = { workers = {} }
+  }
+
+  assert {
+    condition     = length(google_pubsub_subscription.this["workers"].push_config) == 0
+    error_message = "a subscription is pull unless push is set."
+  }
+  assert {
+    condition     = google_pubsub_topic.this[0].message_retention_duration == null && google_pubsub_topic.dead_letter[0].message_retention_duration == null
+    error_message = "neither topic retains messages by default."
+  }
+  assert {
+    condition     = google_pubsub_topic.dead_letter[0].name == "acme-uat-orders-tasks-dead-letter" && google_pubsub_subscription.dead_letter[0].name == "acme-uat-orders-tasks-dead-letter"
+    error_message = "the dead-letter topic and subscription are <topic>-dead-letter by default."
+  }
+}
+
+run "adopted_push_subscription" {
+  command = plan
+  variables {
+    name_override          = "studio-outbox"
+    message_retention_days = 1
+    subscriptions = {
+      publisher = {
+        ack_deadline_seconds  = 120
+        max_delivery_attempts = 10
+        push = {
+          endpoint              = "https://studio-publisher-abc123-ue.a.run.app/pubsub/outbox"
+          service_account_email = "studio-push@acme-uat.iam.gserviceaccount.com"
+          audience              = "studio-push"
+        }
+      }
+    }
+    dead_letter = { name_override = "studio-outbox-dead", topic_retention_days = 7 }
+  }
+
+  assert {
+    condition     = google_pubsub_topic.this[0].message_retention_duration == "86400s"
+    error_message = "message_retention_days must set the topic's retention."
+  }
+  assert {
+    condition     = google_pubsub_subscription.this["publisher"].name == "studio-outbox-publisher"
+    error_message = "subscription names stay <topic>-<key>, so an adopted one keeps its name."
+  }
+  assert {
+    condition     = google_pubsub_subscription.this["publisher"].push_config[0].push_endpoint == "https://studio-publisher-abc123-ue.a.run.app/pubsub/outbox" && google_pubsub_subscription.this["publisher"].push_config[0].oidc_token[0].service_account_email == "studio-push@acme-uat.iam.gserviceaccount.com" && google_pubsub_subscription.this["publisher"].push_config[0].oidc_token[0].audience == "studio-push"
+    error_message = "push must POST to the endpoint with an OIDC token for the service account and audience."
+  }
+  assert {
+    condition     = google_pubsub_topic.dead_letter[0].name == "studio-outbox-dead" && google_pubsub_subscription.dead_letter[0].name == "studio-outbox-dead" && google_pubsub_topic.dead_letter[0].message_retention_duration == "604800s"
+    error_message = "dead_letter.name_override must name the dead-letter topic and subscription, and topic_retention_days set the topic's retention."
+  }
+}
+
+run "rejects_http_push_endpoint" {
+  command = plan
+  variables {
+    subscriptions = { publisher = { push = { endpoint = "http://example.com/push", service_account_email = "studio-push@acme-uat.iam.gserviceaccount.com" } } }
+  }
+  expect_failures = [var.subscriptions]
+}
+
+run "rejects_push_without_user_managed_account" {
+  command = plan
+  variables {
+    subscriptions = { publisher = { push = { endpoint = "https://example.com/push", service_account_email = "123-compute@developer.gserviceaccount.com" } } }
+  }
+  expect_failures = [var.subscriptions]
+}
+
+run "rejects_topic_retention_over_31_days" {
+  command = plan
+  variables { message_retention_days = 32 }
+  expect_failures = [var.message_retention_days]
+}
+
+run "rejects_bad_dead_letter_name_override" {
+  command = plan
+  variables { dead_letter = { name_override = "1bad" } }
+  expect_failures = [var.dead_letter]
+}
+
 run "dead_letter_can_be_switched_off" {
   command = plan
   variables {

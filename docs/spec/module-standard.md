@@ -72,7 +72,9 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   verbatim (GitHub modules, ADR-0016) omits it.
 - **MS-2.4** Inputs that a caller must decide have **no default**: anything that differs
   between environments or deployments, such as project IDs, locations, sizes and images.
-  A forgotten value must fail at plan time, not quietly pick something.
+  A forgotten value must fail at plan time, not quietly pick something. A value a deploy pipeline
+  changes after creation, such as a Cloud Run image, is still required: it seeds the resource and
+  the module then ignores it (ADR-0019).
 - **MS-2.5** Related settings are grouped into one `object` with `optional(type, default)`
   attributes, `default = {}` and `nullable = false`. The caller overrides one attribute and keeps
   the secure default for the rest. Loose `enable_x` scalars are not used; the group carries its

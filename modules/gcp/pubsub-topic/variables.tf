@@ -41,7 +41,7 @@ variable "project_id" {
 }
 
 variable "subscriptions" {
-  description = "Pull subscriptions on the topic, keyed by a short kebab-case name. Each retains unacknowledged messages for message_retention_days (1-31), never expires while idle unless expire_after_idle_days is set, retries with backoff between minimum_backoff_seconds and maximum_backoff_seconds, and sends a message to the dead-letter topic after max_delivery_attempts (5-100) when dead lettering is on. subscribers are principals granted roles/pubsub.subscriber on that subscription, keyed by a stable member name. Push subscriptions are out of scope: they need a public endpoint."
+  description = "Pull subscriptions on the topic, keyed by a short kebab-case name. Each retains unacknowledged messages for message_retention_days (1-31), never expires while idle unless expire_after_idle_days is set, retries with backoff between minimum_backoff_seconds and maximum_backoff_seconds, and sends a message to the dead-letter topic after max_delivery_attempts (5-100) when dead lettering is on. subscribers are principals granted roles/pubsub.subscriber on that subscription, keyed by a stable member name. push makes it a push subscription: Pub/Sub POSTs each message to endpoint (https) with an OIDC token for service_account_email, and audience if set (default: the endpoint URL). Unauthenticated push is not offered."
   type = map(object({
     ack_deadline_seconds         = optional(number, 60)
     message_retention_days       = optional(number, 7)
@@ -54,6 +54,11 @@ variable "subscriptions" {
     enable_exactly_once_delivery = optional(bool, false)
     filter                       = optional(string)
     subscribers                  = optional(map(string), {})
+    push = optional(object({
+      endpoint              = string
+      service_account_email = string
+      audience              = optional(string)
+    }))
   }))
   default  = {}
   nullable = false
@@ -92,6 +97,24 @@ variable "subscriptions" {
     condition     = alltrue([for s in values(var.subscriptions) : length(setintersection(values(s.subscribers), ["allUsers", "allAuthenticatedUsers"])) == 0])
     error_message = "subscriptions subscribers must not name allUsers or allAuthenticatedUsers (module-standard MS-6.4)."
   }
+
+  validation {
+    condition = alltrue([for s in values(var.subscriptions) : s.push == null || try(
+      startswith(s.push.endpoint, "https://") && can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]@[a-z][a-z0-9-]{4,28}[a-z0-9]\\.iam\\.gserviceaccount\\.com$", s.push.service_account_email)),
+    false)])
+    error_message = "subscriptions push.endpoint must be an https URL and push.service_account_email a user-managed service account email."
+  }
+}
+
+variable "message_retention_days" {
+  description = "Keep messages on the topic itself for this many days (1-31), so a subscription can seek back or a new one replay them. Null: the topic keeps nothing; subscriptions hold their own backlog."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.message_retention_days == null || try(var.message_retention_days >= 1 && var.message_retention_days <= 31 && floor(var.message_retention_days) == var.message_retention_days, false)
+    error_message = "message_retention_days must be a whole number from 1 to 31, or null (module-standard MS-14.3)."
+  }
 }
 
 variable "publishers" {
@@ -107,10 +130,12 @@ variable "publishers" {
 }
 
 variable "dead_letter" {
-  description = "Dead lettering for every subscription. When enabled and at least one subscription exists, the module creates <topic>-dead-letter, a pull subscription on it that keeps undeliverable messages for retention_days (1-31), and the grants the Pub/Sub service agent needs to move messages there."
+  description = "Dead lettering for every subscription. When enabled and at least one subscription exists, the module creates <topic>-dead-letter (or name_override, when adopting an existing one: ADR-0013), a pull subscription of the same name that keeps undeliverable messages for retention_days (1-31), and the grants the Pub/Sub service agent needs to move messages there. topic_retention_days also keeps them on the dead-letter topic; null keeps them on the subscription only."
   type = object({
-    enabled        = optional(bool, true)
-    retention_days = optional(number, 7)
+    enabled              = optional(bool, true)
+    retention_days       = optional(number, 7)
+    topic_retention_days = optional(number)
+    name_override        = optional(string)
   })
   default  = {}
   nullable = false
@@ -118,6 +143,16 @@ variable "dead_letter" {
   validation {
     condition     = try(var.dead_letter.retention_days >= 1 && var.dead_letter.retention_days <= 31 && floor(var.dead_letter.retention_days) == var.dead_letter.retention_days, false)
     error_message = "dead_letter.retention_days must be a whole number from 1 to 31 (module-standard MS-14.3)."
+  }
+
+  validation {
+    condition     = var.dead_letter.topic_retention_days == null || try(var.dead_letter.topic_retention_days >= 1 && var.dead_letter.topic_retention_days <= 31 && floor(var.dead_letter.topic_retention_days) == var.dead_letter.topic_retention_days, false)
+    error_message = "dead_letter.topic_retention_days must be a whole number from 1 to 31, or null (module-standard MS-14.3)."
+  }
+
+  validation {
+    condition     = var.dead_letter.name_override == null || can(regex("^[A-Za-z][A-Za-z0-9._~+%-]{2,254}$", coalesce(var.dead_letter.name_override, "x")))
+    error_message = "dead_letter.name_override must be a valid topic name: 3-255 characters of letters, digits and . _ ~ + % -, starting with a letter."
   }
 }
 

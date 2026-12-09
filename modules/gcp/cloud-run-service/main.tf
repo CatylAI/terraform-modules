@@ -16,10 +16,15 @@ resource "google_cloud_run_v2_service" "this" {
   labels              = module.context.labels
   ingress             = var.ingress.public.enabled ? "INGRESS_TRAFFIC_ALL" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
   deletion_protection = var.deletion_protection.enabled
+  custom_audiences    = length(var.custom_audiences) > 0 ? var.custom_audiences : null
+
+  # MS-5.3 opening: the service skips the run.invoker check and must authenticate every request
+  # itself. An allUsers grant would do the same, but domain-restricted sharing forbids it (ADR-0020).
+  invoker_iam_disabled = var.unauthenticated.enabled
 
   template {
     service_account                  = var.service_account
-    execution_environment            = "EXECUTION_ENVIRONMENT_GEN2"
+    execution_environment            = var.execution_environment
     timeout                          = "${var.request_timeout_seconds}s"
     max_instance_request_concurrency = var.scaling.concurrency
     encryption_key                   = var.encryption.kms_key_name
@@ -80,28 +85,35 @@ resource "google_cloud_run_v2_service" "this" {
 
       # Startup waits for dependencies; liveness only checks that the process answers.
       startup_probe {
-        period_seconds    = 5
-        timeout_seconds   = 3
-        failure_threshold = 24
+        period_seconds    = var.probes.startup.period_seconds
+        timeout_seconds   = var.probes.startup.timeout_seconds
+        failure_threshold = var.probes.startup.failure_threshold
         http_get {
           path = var.probes.path_deep
           port = var.port
         }
       }
 
-      liveness_probe {
-        period_seconds    = 30
-        timeout_seconds   = 5
-        failure_threshold = 3
-        http_get {
-          path = var.probes.path
-          port = var.port
+      dynamic "liveness_probe" {
+        for_each = var.probes.liveness.enabled ? [var.probes.liveness] : []
+        content {
+          period_seconds    = liveness_probe.value.period_seconds
+          timeout_seconds   = liveness_probe.value.timeout_seconds
+          failure_threshold = liveness_probe.value.failure_threshold
+          http_get {
+            path = var.probes.path
+            port = var.port
+          }
         }
       }
     }
   }
 
   lifecycle {
+    # The deploy pipeline owns the running image (ADR-0019): var.image only seeds the first
+    # revision. gcloud stamps client and client_version on every deploy.
+    ignore_changes = [client, client_version, template[0].containers[0].image]
+
     precondition {
       condition     = can(regex("^[a-z]([-a-z0-9]{0,47}[a-z0-9])?$", module.context.name))
       error_message = "The service name must be at most 49 characters of lowercase letters, digits and hyphens, starting with a letter and not ending with a hyphen. Shorten name or context.component, or set a shorter context.name_prefix. When adopting an existing service, set name_override to its name (ADR-0013)."
@@ -121,15 +133,4 @@ resource "google_cloud_run_v2_service_iam_member" "invoker" {
   name     = google_cloud_run_v2_service.this[0].name
   role     = "roles/run.invoker"
   member   = each.value
-}
-
-# MS-5.3: the justification sits in var.unauthenticated and the caller's tfvars.
-resource "google_cloud_run_v2_service_iam_member" "public" {
-  count = var.enabled && var.unauthenticated.enabled ? 1 : 0
-
-  project  = var.project_id
-  location = var.region
-  name     = google_cloud_run_v2_service.this[0].name
-  role     = "roles/run.invoker"
-  member   = "allUsers"
 }

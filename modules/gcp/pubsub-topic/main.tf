@@ -12,6 +12,7 @@ locals {
   deletion_policy = var.deletion_protection.enabled ? "PREVENT" : "DELETE"
   subscriptions   = var.enabled ? var.subscriptions : {}
   dead_letter_on  = var.enabled && var.dead_letter.enabled && length(var.subscriptions) > 0
+  dead_letter     = coalesce(var.dead_letter.name_override, "${module.context.name}-dead-letter")
 
   # Pub/Sub moves undeliverable messages as its project-level service agent, which needs publish
   # on the dead-letter topic and subscribe on each source subscription.
@@ -42,6 +43,8 @@ resource "google_pubsub_topic" "this" {
   labels          = module.context.labels
   kms_key_name    = var.encryption.kms_key_name
   deletion_policy = local.deletion_policy
+
+  message_retention_duration = var.message_retention_days == null ? null : "${var.message_retention_days * local.day}s"
 
   lifecycle {
     precondition {
@@ -83,6 +86,19 @@ resource "google_pubsub_subscription" "this" {
       max_delivery_attempts = dead_letter_policy.value
     }
   }
+
+  # Push always authenticates: Pub/Sub signs each request with an OIDC token for the given
+  # service account, which the endpoint verifies (MS-5).
+  dynamic "push_config" {
+    for_each = each.value.push == null ? [] : [each.value.push]
+    content {
+      push_endpoint = push_config.value.endpoint
+      oidc_token {
+        service_account_email = push_config.value.service_account_email
+        audience              = push_config.value.audience
+      }
+    }
+  }
 }
 
 # A topic with no subscription drops what is published to it, so the dead-letter topic always
@@ -91,17 +107,19 @@ resource "google_pubsub_topic" "dead_letter" {
   count = local.dead_letter_on ? 1 : 0
 
   project         = var.project_id
-  name            = "${module.context.name}-dead-letter"
+  name            = local.dead_letter
   labels          = module.context.labels
   kms_key_name    = var.encryption.kms_key_name
   deletion_policy = local.deletion_policy
+
+  message_retention_duration = var.dead_letter.topic_retention_days == null ? null : "${var.dead_letter.topic_retention_days * local.day}s"
 }
 
 resource "google_pubsub_subscription" "dead_letter" {
   count = local.dead_letter_on ? 1 : 0
 
   project                    = var.project_id
-  name                       = "${module.context.name}-dead-letter"
+  name                       = local.dead_letter
   topic                      = google_pubsub_topic.dead_letter[0].id
   labels                     = module.context.labels
   message_retention_duration = "${var.dead_letter.retention_days * local.day}s"
