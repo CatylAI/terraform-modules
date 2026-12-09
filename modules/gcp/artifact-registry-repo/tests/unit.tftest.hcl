@@ -55,6 +55,10 @@ run "secure_defaults" {
     error_message = "cleanup must delete for real by default."
   }
   assert {
+    condition     = google_artifact_registry_repository.this[0].vulnerability_scanning_config[0].enablement_config == "INHERITED"
+    error_message = "vulnerability scanning must follow the project's setting (INHERITED) by default."
+  }
+  assert {
     condition     = length(google_artifact_registry_repository_iam_member.access) == 0
     error_message = "nobody may pull or push by default."
   }
@@ -144,11 +148,12 @@ run "adopts_existing_name" {
 run "complete_configuration" {
   command = plan
   variables {
-    location            = "us"
-    description         = "Orders service images."
-    immutable_tags      = false
-    deletion_protection = { enabled = false }
-    encryption          = { kms_key_name = "projects/acme-kms/locations/us/keyRings/images/cryptoKeys/orders" }
+    location               = "us"
+    description            = "Orders service images."
+    immutable_tags         = false
+    deletion_protection    = { enabled = false }
+    encryption             = { kms_key_name = "projects/acme-kms/locations/us/keyRings/images/cryptoKeys/orders" }
+    vulnerability_scanning = { enabled = false }
     cleanup = {
       dry_run                  = true
       untagged_older_than_days = 2
@@ -178,6 +183,10 @@ run "complete_configuration" {
   assert {
     condition     = google_artifact_registry_repository.this[0].kms_key_name == "projects/acme-kms/locations/us/keyRings/images/cryptoKeys/orders"
     error_message = "encryption.kms_key_name must be passed through."
+  }
+  assert {
+    condition     = google_artifact_registry_repository.this[0].vulnerability_scanning_config[0].enablement_config == "DISABLED"
+    error_message = "vulnerability_scanning.enabled = false must opt the repository out (DISABLED)."
   }
   assert {
     condition     = google_artifact_registry_repository.this[0].cleanup_policy_dry_run == true

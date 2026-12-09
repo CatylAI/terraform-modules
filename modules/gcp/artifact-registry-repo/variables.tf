@@ -64,7 +64,7 @@ variable "immutable_tags" {
 }
 
 variable "cleanup" {
-  description = "Bounded retention (MS-14.3). Untagged images older than untagged_older_than_days are deleted. When delete_old_tagged is true, tagged images older than tagged_older_than_days are deleted, except the keep_most_recent newest versions of each image, which are always kept. delete_old_tagged = false keeps tagged images forever. dry_run = true reports what would be deleted and deletes nothing. enabled = false turns cleanup off."
+  description = "Bounded retention (MS-14.3). Untagged images older than untagged_older_than_days are deleted. When delete_old_tagged is true, tagged images older than tagged_older_than_days are deleted, except the keep_most_recent newest versions of each image, which are always kept. delete_old_tagged = false keeps tagged images forever. With immutable_tags = true, Artifact Registry never deletes a tagged image, so the tagged-image rule deletes nothing. dry_run = true reports what would be deleted and deletes nothing. enabled = false turns cleanup off."
   type = object({
     enabled                  = optional(bool, true)
     dry_run                  = optional(bool, false)
@@ -90,6 +90,15 @@ variable "cleanup" {
     condition     = try(var.cleanup.keep_most_recent >= 1 && floor(var.cleanup.keep_most_recent) == var.cleanup.keep_most_recent, false)
     error_message = "cleanup.keep_most_recent must be a whole number, at least 1, so the images in use survive cleanup."
   }
+}
+
+variable "vulnerability_scanning" {
+  description = "Automatic vulnerability scanning of images pushed to this repository. Enabled (INHERITED) by default: the repository follows the project's scanning setting, so images are scanned once the root enables containerscanning.googleapis.com. enabled = false opts this repository out (DISABLED) even when the project scans."
+  type = object({
+    enabled = optional(bool, true)
+  })
+  default  = {}
+  nullable = false
 }
 
 variable "encryption" {

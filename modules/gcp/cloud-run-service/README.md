@@ -24,6 +24,14 @@ module "api" {
 }
 ```
 
+## Prerequisites
+
+Enable these APIs in the project, in its root (for example through `gcp/project-services`):
+
+- `run.googleapis.com`
+- `binaryauthorization.googleapis.com`, because Binary Authorization enforcement is on by default
+  (below). Enable it in the same change that adopts this version.
+
 ## Defaults, and how to override them
 
 | Setting | Default | Override (in the root's tfvars) |
@@ -40,6 +48,7 @@ module "api" {
 | Request timeout | 60 seconds | `request_timeout_seconds` (1 to 3600) |
 | Runtime | gen2 execution environment | none |
 | Encryption | Google-managed | `encryption = { kms_key_name = "projects/.../cryptoKeys/..." }` |
+| Binary Authorization | enforced, against the project's default policy (MS-5.6) | `binary_authorization = { policy = "projects/<p>/platforms/cloudRun/<policy>" }` for a named platform policy; `binary_authorization = { enabled = false }` to stop enforcing |
 | Deletion | protected | `deletion_protection = { enabled = false }` for scratch environments |
 
 ## Openings
@@ -49,6 +58,15 @@ traffic reach the service, and `unauthenticated` drops the identity-token check.
 needs both and must authenticate each request itself (for GitHub, the HMAC signature). An internal
 service that other identities call needs neither: list them in `invokers`. `unauthenticated` without
 `ingress.public` fails the plan.
+
+## Binary Authorization
+
+The service enforces the project's Binary Authorization policy by default
+([ADR-0022](../../../docs/adr/0022-binary-authorization-by-default.md)). The module turns enforcement
+on; it never ships a policy, because the policy is the project's and is managed in the project's
+root. A new project's default policy allows every image, so enforcement changes nothing until the
+root tightens it, for example to require an attestation from the build pipeline. From then on every
+service already obeys it, including revisions the pipeline deploys with `gcloud run deploy`.
 
 ## Using it with other modules
 
@@ -69,6 +87,9 @@ The service is `<prefix>-<name>`, where the prefix is `context.name_prefix` or
 Billed per vCPU-second and GiB-second while instances serve requests (with `cpu_idle`), plus a
 per-request fee; scaled to zero, an idle service costs nothing. `min_instances` above zero bills
 those instances all the time at the idle rate. Egress through `vpc_access` bills as VPC traffic.
+Binary Authorization enforcement adds no resource here. Any charge for it, and for the Cloud KMS
+signing keys an attestation policy uses, falls on the project under Google's own pricing for those
+services, not on this input.
 
 ## Adopting an existing service
 
@@ -86,7 +107,7 @@ import {
 
 | Pillar | Default | Trade-off |
 |---|---|---|
-| Security | Internal ingress, no invokers, dedicated identity, secrets by reference, openings need justifications | Every caller is a deliberate grant |
+| Security | Internal ingress, no invokers, dedicated identity, secrets by reference, openings need justifications; Binary Authorization enforces the project's image policy | Every caller is a deliberate grant; once the project policy requires attestations, an unattested image cannot be deployed without breakglass |
 | Reliability | Startup probe waits for dependencies; liveness restarts a hung instance; deletion protection | Cold starts at zero instances |
 | Cost optimization | Scales to zero; CPU billed only during requests; bounded max instances | Latency on the first request after idle |
 | Operational excellence | Names and labels from context; one image input for the pipeline | Revisions and traffic splits are the pipeline's job |
@@ -130,6 +151,7 @@ import {
 | project_id | Project that runs the service. | `string` | n/a | yes |
 | region | Region the service runs in, e.g. us-east1. | `string` | n/a | yes |
 | service_account | Email of the service account the service runs as. Use a dedicated account with only the roles the service needs; without it, Cloud Run uses the Compute Engine default account, which usually holds Editor. | `string` | n/a | yes |
+| binary_authorization | Binary Authorization enforcement (module-standard MS-5.6, ADR-0022). Enabled by default: Cloud Run admits a revision only if its image satisfies the project's default policy, or the named Cloud Run platform policy when policy is set (projects/<p>/platforms/cloudRun/<policy>). The policy belongs to the project's root; a new project's default policy allows every image, so enabling this changes nothing until the root tightens it. Needs binaryauthorization.googleapis.com enabled in the project. enabled = false turns enforcement off. | ```object({ enabled = optional(bool, true) policy = optional(string) })``` | `{}` | no |
 | custom_audiences | Extra audiences an identity token may carry besides the service URL, e.g. a stable audience for Pub/Sub push that survives a URL change. Empty: the service URL only. | `list(string)` | `[]` | no |
 | deletion_protection | When enabled, Terraform refuses to destroy the service. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
 | enabled | Set false to create nothing. Every output is then null or empty. | `bool` | `true` | no |

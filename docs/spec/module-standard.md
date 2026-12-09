@@ -119,7 +119,9 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   - `component`: kebab-case.
   - `repo`: a repository name.
   - `name`: kebab-case.
-  - User label keys: valid GCP label keys, and none of the reserved keys.
+  - User labels: at most 57, so the six reserved labels and the MS-5.3 `public-access` marker
+    fit within GCP's 64 per resource. Keys are valid GCP label keys, and none is a reserved key
+    or `public-access`, which only a module sets, and only on a justified opening.
 - **MS-3.3** The resource name of a GCP module is `<prefix>-<name>`. GitHub modules use
   `var.name` verbatim and apply no labels (ADR-0016). The prefix is `context.name_prefix` when the
   caller sets it, otherwise `<tenant>-<environment>-<component>`. `name_override` replaces the
@@ -153,10 +155,13 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   on. There is no knob for an invariant (MS-6).
 - **MS-5.3** A dangerous but legitimate opening needs an object whose `enabled = true` is
   accepted only with a `justification` of at least 20 characters, enforced by validation. A
-  public bucket and a public ingress are the two known cases. The justification is written into
-  the resource's description where the resource has one. Where it has none (a GCS bucket), the
-  module sets a `public-access=true` label so the opening is findable, and the justification
-  stays in the root's tfvars, where review sees it. **[test]**
+  public bucket and a public ingress are the known GCP cases. On GitHub, a ruleset bypass actor
+  with `bypass_mode = "always"`, an organisation ruleset not enforced as `active`, and environment
+  admin bypass are openings too (ADR-0023). The justification is written into the resource's
+  description where the resource has one. Where it has none (a GCS bucket), the module sets a
+  `public-access=true` label so the opening is findable, and the justification stays in the
+  root's tfvars, where review sees it. GitHub rulesets and environments have neither a
+  description nor labels, so their justification stays in the root's tfvars. **[test]**
 - **MS-5.4** `lifecycle.prevent_destroy` must be a literal; Terraform cannot drive it from a
   variable. Modules therefore protect data with provider-native settings, which a variable *can*
   drive, defaulted on (ADR-0011):
