@@ -43,8 +43,8 @@ run "instance_secure_defaults" {
     error_message = "the built-in postgres user must get no password."
   }
   assert {
-    condition     = google_sql_database_instance.this[0].settings[0].availability_type == "ZONAL"
-    error_message = "availability is zonal by default."
+    condition     = google_sql_database_instance.this[0].settings[0].availability_type == "REGIONAL"
+    error_message = "availability spans two zones by default (MS-5.5, ADR-0021)."
   }
   assert {
     condition     = google_sql_database_instance.this[0].settings[0].user_labels["module"] == "gcp-cloud-sql-postgres" && google_sql_database_instance.this[0].settings[0].user_labels["managed-by"] == "terraform"
@@ -122,8 +122,45 @@ run "logging_flags_overridable" {
   }
 
   assert {
-    condition     = length([for f in google_sql_database_instance.this[0].settings[0].database_flags : f if f.name == "log_connections" && f.value == "off"]) == 1 && length(google_sql_database_instance.this[0].settings[0].database_flags) == 6
+    condition     = length([for f in google_sql_database_instance.this[0].settings[0].database_flags : f if f.name == "log_connections" && f.value == "off"]) == 1 && length(google_sql_database_instance.this[0].settings[0].database_flags) == 8
     error_message = "database_flags must override a default flag without duplicating it."
+  }
+}
+
+run "pgaudit_default" {
+  command = plan
+
+  assert {
+    condition     = length([for f in google_sql_database_instance.this[0].settings[0].database_flags : f if f.name == "cloudsql.enable_pgaudit" && f.value == "on"]) == 1
+    error_message = "pgAudit must be on by default."
+  }
+  assert {
+    condition     = length([for f in google_sql_database_instance.this[0].settings[0].database_flags : f if f.name == "pgaudit.log" && f.value == "ddl,role"]) == 1
+    error_message = "pgAudit must log schema and role changes by default."
+  }
+}
+
+run "pgaudit_log_overridable" {
+  command = plan
+  variables {
+    database_flags = { "pgaudit.log" = "ddl,role,write" }
+  }
+
+  assert {
+    condition     = length([for f in google_sql_database_instance.this[0].settings[0].database_flags : f if f.name == "pgaudit.log"]) == 1 && length([for f in google_sql_database_instance.this[0].settings[0].database_flags : f if f.name == "pgaudit.log" && f.value == "ddl,role,write"]) == 1
+    error_message = "database_flags must override pgaudit.log without duplicating it."
+  }
+}
+
+run "pgaudit_can_be_turned_off" {
+  command = plan
+  variables {
+    database_flags = { "cloudsql.enable_pgaudit" = "off" }
+  }
+
+  assert {
+    condition     = length([for f in google_sql_database_instance.this[0].settings[0].database_flags : f if f.name == "cloudsql.enable_pgaudit" && f.value == "off"]) == 1 && length([for f in google_sql_database_instance.this[0].settings[0].database_flags : f if f.name == "pgaudit.log"]) == 0
+    error_message = "cloudsql.enable_pgaudit = off must turn pgAudit off and drop pgaudit.log."
   }
 }
 
@@ -145,6 +182,28 @@ run "backup_defaults" {
   assert {
     condition     = google_sql_database_instance.this[0].settings[0].retain_backups_on_delete == true
     error_message = "backups must outlive the instance."
+  }
+  assert {
+    condition     = google_sql_database_instance.this[0].settings[0].final_backup_config[0].enabled == true && google_sql_database_instance.this[0].settings[0].final_backup_config[0].retention_days == 30
+    error_message = "a final backup is taken on deletion and kept 30 days by default."
+  }
+}
+
+run "zonal_override" {
+  command = plan
+  variables {
+    availability_type = "ZONAL"
+    backup            = { enabled = false, point_in_time_recovery = false }
+    final_backup      = { enabled = false }
+  }
+
+  assert {
+    condition     = google_sql_database_instance.this[0].settings[0].availability_type == "ZONAL" && google_sql_database_instance.this[0].settings[0].backup_configuration[0].enabled == false
+    error_message = "a non-production root can set ZONAL, and only then turn backups off."
+  }
+  assert {
+    condition     = google_sql_database_instance.this[0].settings[0].final_backup_config[0].enabled == false && google_sql_database_instance.this[0].settings[0].final_backup_config[0].retention_days == null
+    error_message = "final_backup.enabled = false must turn the final backup off."
   }
 }
 
@@ -303,6 +362,7 @@ run "complete_configuration" {
     }
     disk               = { type = "HYPERDISK_BALANCED", size_gb = 50, autoresize = false, autoresize_limit_gb = 200 }
     backup             = { start_time = "01:30", retained_backups = 30, transaction_log_retention_days = 14, location = "us" }
+    final_backup       = { retention_days = 90 }
     maintenance_window = { day = 2, hour = 6, update_track = "canary" }
     query_insights     = { query_string_length = 4500, record_client_address = true }
     encryption         = { kms_key_name = "projects/acme-uat/locations/us-east1/keyRings/sql/cryptoKeys/orders" }
@@ -332,6 +392,10 @@ run "complete_configuration" {
   assert {
     condition     = google_sql_database_instance.this[0].settings[0].maintenance_window[0].day == 2 && google_sql_database_instance.this[0].settings[0].maintenance_window[0].update_track == "canary" && google_sql_database_instance.this[0].settings[0].insights_config[0].query_string_length == 4500 && google_sql_database_instance.this[0].settings[0].insights_config[0].record_client_address == true
     error_message = "maintenance and insights settings must be passed through."
+  }
+  assert {
+    condition     = google_sql_database_instance.this[0].settings[0].final_backup_config[0].retention_days == 90
+    error_message = "final_backup.retention_days must be passed through."
   }
   assert {
     condition     = google_sql_database_instance.this[0].encryption_key_name == "projects/acme-uat/locations/us-east1/keyRings/sql/cryptoKeys/orders"
@@ -425,8 +489,41 @@ run "rejects_long_log_retention_on_enterprise" {
 
 run "rejects_pitr_without_backups" {
   command = plan
-  variables { backup = { enabled = false } }
+  variables {
+    availability_type = "ZONAL"
+    backup            = { enabled = false }
+  }
   expect_failures = [var.backup]
+}
+
+run "rejects_regional_without_backups" {
+  command = plan
+  variables { backup = { enabled = false, point_in_time_recovery = false } }
+  expect_failures = [var.availability_type]
+}
+
+run "rejects_regional_without_pitr" {
+  command = plan
+  variables { backup = { point_in_time_recovery = false } }
+  expect_failures = [var.availability_type]
+}
+
+run "rejects_invalid_final_backup_retention" {
+  command = plan
+  variables { final_backup = { retention_days = 400 } }
+  expect_failures = [var.final_backup]
+}
+
+run "rejects_invalid_pgaudit_switch" {
+  command = plan
+  variables { database_flags = { "cloudsql.enable_pgaudit" = "true" } }
+  expect_failures = [var.database_flags]
+}
+
+run "rejects_pgaudit_log_with_pgaudit_off" {
+  command = plan
+  variables { database_flags = { "cloudsql.enable_pgaudit" = "off", "pgaudit.log" = "all" } }
+  expect_failures = [var.database_flags]
 }
 
 run "rejects_invalid_backup_location" {

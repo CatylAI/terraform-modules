@@ -11,10 +11,11 @@ locals {
   protected       = var.deletion_protection.enabled
   deletion_policy = local.protected ? "PREVENT" : "DELETE"
 
-  # CIS PostgreSQL logging flags are written as static blocks below so scanners can see them;
+  # CIS PostgreSQL logging and pgAudit flags are written as blocks below so scanners can see them;
   # database_flags overrides their values, and its other flags are added after them.
-  logged_flags = ["log_checkpoints", "log_connections", "log_disconnections", "log_lock_waits", "log_temp_files"]
+  logged_flags = ["log_checkpoints", "log_connections", "log_disconnections", "log_lock_waits", "log_temp_files", "cloudsql.enable_pgaudit", "pgaudit.log"]
   extra_flags  = { for k, v in var.database_flags : k => v if !contains(local.logged_flags, k) }
+  pgaudit_on   = lookup(var.database_flags, "cloudsql.enable_pgaudit", "on") == "on"
 
   # Postgres IAM user names: a service account drops the .gserviceaccount.com suffix; users and
   # groups use the full email.
@@ -83,6 +84,12 @@ resource "google_sql_database_instance" "this" {
       }
     }
 
+    # A last backup when the instance is deleted, kept for retention_days after the deletion.
+    final_backup_config {
+      enabled        = var.final_backup.enabled
+      retention_days = var.final_backup.enabled ? var.final_backup.retention_days : null
+    }
+
     maintenance_window {
       day          = var.maintenance_window.day
       hour         = var.maintenance_window.hour
@@ -119,6 +126,19 @@ resource "google_sql_database_instance" "this" {
     database_flags {
       name  = "log_temp_files"
       value = lookup(var.database_flags, "log_temp_files", "0")
+    }
+
+    # pgAudit writes Data Access audit logs: schema (DDL) and role changes by default.
+    database_flags {
+      name  = "cloudsql.enable_pgaudit"
+      value = local.pgaudit_on ? "on" : "off"
+    }
+    dynamic "database_flags" {
+      for_each = local.pgaudit_on ? [lookup(var.database_flags, "pgaudit.log", "ddl,role")] : []
+      content {
+        name  = "pgaudit.log"
+        value = database_flags.value
+      }
     }
 
     dynamic "database_flags" {

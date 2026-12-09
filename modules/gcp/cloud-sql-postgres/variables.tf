@@ -90,7 +90,7 @@ variable "edition" {
 }
 
 variable "tier" {
-  description = "Machine type. The default, db-custom-1-3840 (1 dedicated vCPU, 3.75 GB), is the smallest tier the Cloud SQL SLA covers. ENTERPRISE_PLUS takes db-perf-optimized-N-* tiers only."
+  description = "Machine type. The default, db-custom-1-3840 (1 dedicated vCPU, 3.75 GB), is the smallest dedicated-core tier. The Cloud SQL SLA covers only instances with high availability (availability_type REGIONAL) on dedicated cores; shared-core tiers (db-f1-micro, db-g1-small) and single-zone instances are excluded, so a ZONAL instance has no SLA whatever its tier. ENTERPRISE_PLUS takes db-perf-optimized-N-* tiers only."
   type        = string
   default     = "db-custom-1-3840"
   nullable    = false
@@ -107,14 +107,19 @@ variable "tier" {
 }
 
 variable "availability_type" {
-  description = "ZONAL (one zone) or REGIONAL (a standby in a second zone with automatic failover, about double the cost). Production roots set REGIONAL."
+  description = "REGIONAL (the default: a standby in a second zone of the region with automatic failover, about double the compute and disk cost) or ZONAL (one zone, no standby). Two zones are the production default (module-standard MS-5.5, ADR-0021); a non-production root sets ZONAL. REGIONAL needs backup.enabled and backup.point_in_time_recovery."
   type        = string
-  default     = "ZONAL"
+  default     = "REGIONAL"
   nullable    = false
 
   validation {
     condition     = contains(["ZONAL", "REGIONAL"], var.availability_type)
     error_message = "availability_type must be ZONAL or REGIONAL."
+  }
+
+  validation {
+    condition     = var.availability_type != "REGIONAL" || (var.backup.enabled && var.backup.point_in_time_recovery)
+    error_message = "availability_type REGIONAL needs backup.enabled and backup.point_in_time_recovery; set both, or set availability_type ZONAL."
   }
 }
 
@@ -184,6 +189,21 @@ variable "backup" {
   }
 }
 
+variable "final_backup" {
+  description = "A last backup Cloud SQL takes when the instance is deleted, kept for retention_days (1-365) after the deletion, so a mistaken delete is recoverable even if the daily backups are gone."
+  type = object({
+    enabled        = optional(bool, true)
+    retention_days = optional(number, 30)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = try(var.final_backup.retention_days >= 1 && var.final_backup.retention_days <= 365 && floor(var.final_backup.retention_days) == var.final_backup.retention_days, false)
+    error_message = "final_backup.retention_days must be a whole number from 1 to 365."
+  }
+}
+
 variable "maintenance_window" {
   description = "When Google may restart the instance for updates: day 1-7 (Monday is 1), hour 0-23 UTC, and update_track canary, stable or week5."
   type = object({
@@ -230,7 +250,7 @@ variable "require_connector" {
 }
 
 variable "database_flags" {
-  description = "PostgreSQL flags, by flag name, merged over the defaults: log_checkpoints, log_connections, log_disconnections and log_lock_waits on, and log_temp_files 0 (log every temporary file). cloudsql.iam_authentication is always on and cannot be set here."
+  description = "PostgreSQL flags, by flag name, merged over the defaults: log_checkpoints, log_connections, log_disconnections and log_lock_waits on, log_temp_files 0 (log every temporary file), and pgAudit on (cloudsql.enable_pgaudit on, pgaudit.log ddl,role: schema and role changes are audited, ordinary reads and writes are not). Set cloudsql.enable_pgaudit to off to turn pgAudit off; pgaudit.log can then not be set. Changing cloudsql.enable_pgaudit restarts the instance. cloudsql.iam_authentication is always on and cannot be set here."
   type        = map(string)
   default     = {}
   nullable    = false
@@ -238,6 +258,16 @@ variable "database_flags" {
   validation {
     condition     = !contains(keys(var.database_flags), "cloudsql.iam_authentication")
     error_message = "database_flags cannot set cloudsql.iam_authentication; the module keeps it on."
+  }
+
+  validation {
+    condition     = contains(["on", "off"], lookup(var.database_flags, "cloudsql.enable_pgaudit", "on"))
+    error_message = "database_flags cloudsql.enable_pgaudit must be on or off."
+  }
+
+  validation {
+    condition     = lookup(var.database_flags, "cloudsql.enable_pgaudit", "on") == "on" || !contains(keys(var.database_flags), "pgaudit.log")
+    error_message = "database_flags pgaudit.log needs cloudsql.enable_pgaudit on."
   }
 }
 
