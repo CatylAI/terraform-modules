@@ -24,10 +24,11 @@ module "service_account" {
   }
 
   impersonation = {
-    # GitHub Actions signs in through Workload Identity Federation; no key exists.
+    # GitHub Actions signs in through Workload Identity Federation; no key exists. The principal
+    # names the repository by its numeric id, which survives a rename or a re-created namesake.
     github-actions = {
       role    = "roles/iam.workloadIdentityUser"
-      members = { orders-service = "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository/acme/orders-service" }
+      members = { orders-service = "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository_id/123456789" }
     }
     # Token creation is never implied; this entry grants it explicitly, to a group only.
     break-glass = {

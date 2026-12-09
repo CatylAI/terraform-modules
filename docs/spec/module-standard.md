@@ -119,7 +119,9 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   - `component`: kebab-case.
   - `repo`: a repository name.
   - `name`: kebab-case.
-  - User label keys: valid GCP label keys, and none of the reserved keys.
+  - User labels: at most 57, so the six reserved labels and the MS-5.3 `public-access` marker
+    fit within GCP's 64 per resource. Keys are valid GCP label keys, and none is a reserved key
+    or `public-access`, which only a module sets, and only on a justified opening.
 - **MS-3.3** The resource name of a GCP module is `<prefix>-<name>`. GitHub modules use
   `var.name` verbatim and apply no labels (ADR-0016). The prefix is `context.name_prefix` when the
   caller sets it, otherwise `<tenant>-<environment>-<component>`. `name_override` replaces the
