@@ -119,7 +119,7 @@ run "dead_letter_by_default" {
     error_message = "the Pub/Sub service agent must be able to publish to the dead-letter topic."
   }
   assert {
-    condition     = google_pubsub_subscription_iam_member.dead_letter_service_agent["workers"].role == "roles/pubsub.subscriber" && google_pubsub_subscription_iam_member.dead_letter_service_agent["workers"].subscription == "acme-uat-orders-tasks-workers"
+    condition     = google_pubsub_subscription_iam_member.dead_letter_service_agent["workers"].role == "roles/pubsub.subscriber" && google_pubsub_subscription_iam_member.dead_letter_service_agent["workers"].subscription == "projects/acme-uat/subscriptions/acme-uat-orders-tasks-workers"
     error_message = "the Pub/Sub service agent must be able to subscribe to each source subscription."
   }
 }
@@ -251,7 +251,7 @@ run "complete_configuration" {
     error_message = "publishers get roles/pubsub.publisher on the topic, keyed by member name."
   }
   assert {
-    condition     = length(google_pubsub_subscription_iam_member.subscribers) == 2 && google_pubsub_subscription_iam_member.subscribers["workers/scaler"].subscription == "acme-uat-orders-tasks-workers" && google_pubsub_subscription_iam_member.subscribers["workers/scaler"].role == "roles/pubsub.subscriber"
+    condition     = length(google_pubsub_subscription_iam_member.subscribers) == 2 && google_pubsub_subscription_iam_member.subscribers["workers/scaler"].subscription == "projects/acme-uat/subscriptions/acme-uat-orders-tasks-workers" && google_pubsub_subscription_iam_member.subscribers["workers/scaler"].role == "roles/pubsub.subscriber"
     error_message = "subscribers get roles/pubsub.subscriber on their subscription, keyed <subscription>/<member name>."
   }
   assert {

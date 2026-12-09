@@ -139,11 +139,13 @@ resource "google_pubsub_topic_iam_member" "dead_letter_service_agent" {
   member  = local.service_agent
 }
 
+# Subscription grants name the subscription by its full id (projects/<p>/subscriptions/<s>) and set
+# no project: the provider stores subscription verbatim and replaces the grant when the form
+# changes, so this matches grants adopted from callers that used the id.
 resource "google_pubsub_subscription_iam_member" "dead_letter_service_agent" {
   for_each = local.dead_letter_on ? local.subscriptions : {}
 
-  project      = var.project_id
-  subscription = google_pubsub_subscription.this[each.key].name
+  subscription = google_pubsub_subscription.this[each.key].id
   role         = "roles/pubsub.subscriber"
   member       = local.service_agent
 }
@@ -162,8 +164,7 @@ resource "google_pubsub_topic_iam_member" "publishers" {
 resource "google_pubsub_subscription_iam_member" "subscribers" {
   for_each = local.subscribers
 
-  project      = var.project_id
-  subscription = google_pubsub_subscription.this[each.value.subscription].name
+  subscription = google_pubsub_subscription.this[each.value.subscription].id
   role         = "roles/pubsub.subscriber"
   member       = each.value.member
 }
