@@ -27,7 +27,8 @@ module "tasks" {
 
 | Setting | Default | Override (in the root's tfvars) |
 |---|---|---|
-| Subscriptions | none | `subscriptions = { <key> = { ... } }`, pull only, named `<topic>-<key>` |
+| Subscriptions | none | `subscriptions = { <key> = { ... } }`, named `<topic>-<key>`; pull unless `push` is set |
+| Push | off; when set, every request carries an OIDC token | `push = { endpoint, service_account_email, audience }` inside a subscription; `endpoint` must be https. Unauthenticated push is not offered |
 | Backlog retention | 7 days of unacknowledged messages; acknowledged messages are not kept | `message_retention_days` (1-31), `retain_acked_messages = true` for replay |
 | Idle expiry | never, so a quiet week cannot delete the queue | `expire_after_idle_days = 90` |
 | Ack deadline | 60 seconds | `ack_deadline_seconds` (10-600) |
@@ -35,6 +36,7 @@ module "tasks" {
 | Dead lettering | on: after 5 delivery attempts a message moves to `<topic>-dead-letter`, whose subscription keeps it 7 days | `max_delivery_attempts` (5-100) per subscription; `dead_letter = { retention_days = 14 }`; `dead_letter = { enabled = false }` to turn it off |
 | Ordering, exactly-once | off | `enable_message_ordering`, `enable_exactly_once_delivery` |
 | Encryption | Google-managed | `encryption = { kms_key_name = "projects/.../cryptoKeys/..." }`, used for both topics |
+| Residency | none: Pub/Sub stores messages in any region, subject to organisation policy | `message_storage_policy = { allowed_persistence_regions = ["us-east1"] }`, applied to both topics; `enforce_in_transit = true` also refuses publish and subscribe calls from other regions |
 | Publish | nobody | `publishers = { <name> = "<member>" }`, granted `roles/pubsub.publisher` on the topic |
 | Subscribe | nobody | `subscribers = { <name> = "<member>" }` inside a subscription, granted `roles/pubsub.subscriber` on it |
 | Deletion | `deletion_policy = "PREVENT"` on topics and subscriptions | `deletion_protection = { enabled = false }` for scratch environments |
@@ -42,8 +44,19 @@ module "tasks" {
 `allUsers` and `allAuthenticatedUsers` are rejected everywhere. Every binding is additive: one IAM
 member per grant.
 
-Push subscriptions, export subscriptions (BigQuery, Cloud Storage, Bigtable) and schemas are out of
-scope until a consumer needs them (MS-1.5). A push subscription needs a public endpoint.
+Export subscriptions (BigQuery, Cloud Storage, Bigtable) and schemas are out of scope until a
+consumer needs them (MS-1.5).
+
+## Push subscriptions
+
+A push subscription POSTs each message to `endpoint` with an OIDC token for
+`service_account_email`; the endpoint verifies it. The token's audience is `audience` when set,
+otherwise the endpoint URL. Pub/Sub's service agent mints that token. In a project created
+before 2021-04-08 (strictly, one whose Pub/Sub service agent was enabled on or before that date),
+the agent lacks the right by default: grant
+`service-<project-number>@gcp-sa-pubsub.iam.gserviceaccount.com`
+`roles/iam.serviceAccountTokenCreator` on the push service account, through
+`gcp/service-account`'s `impersonation`. Newer projects have the grant by default.
 
 ## Dead lettering
 
@@ -69,6 +82,8 @@ characters. A precondition fails the plan otherwise.
 Billed per byte published and delivered, plus storage for retained messages: unacknowledged backlog
 beyond the free window, acknowledged messages when `retain_acked_messages` is on, and the
 dead-letter backlog. Retention is bounded at 31 days. An idle topic with no messages costs nothing.
+`message_storage_policy` adds no charge of its own, but publishes from outside the allowed regions
+are routed into them and bill as inter-region traffic.
 
 ## Adopting an existing topic
 
@@ -88,7 +103,7 @@ moved {
 
 | Pillar | Default | Trade-off |
 |---|---|---|
-| Security | Nobody can publish or subscribe until named; no public principals; the service agent gets only the two grants dead lettering needs | A role beyond publisher and subscriber needs a direct IAM grant in the root |
+| Security | Nobody can publish or subscribe until named; no public principals; push always signs requests with an OIDC token; the service agent gets only the two grants dead lettering needs; `message_storage_policy` pins residency when a deployment needs it | A role beyond publisher and subscriber needs a direct IAM grant in the root; `enforce_in_transit` refuses publishers in other regions |
 | Reliability | Subscriptions never expire; failed messages go to a kept dead-letter queue instead of looping or vanishing; deletion protection on every topic and subscription | A poison message waits in the dead-letter queue until someone replays or drops it |
 | Cost optimization | 7-day backlog, acknowledged messages not kept, every retention capped at 31 days (MS-14.3) | Longer replay windows cost storage |
 | Operational excellence | Names and labels derived from context; subscription names output for scalers | None |
@@ -141,6 +156,7 @@ moved {
 | enabled | Set false to create nothing. Every output is then null or empty. | `bool` | `true` | no |
 | encryption | Customer-managed encryption for the topic and the dead-letter topic. Null kms_key_name uses Google-managed keys. The Pub/Sub service agent needs encrypt and decrypt on the key. | ```object({ kms_key_name = optional(string) })``` | `{}` | no |
 | message_retention_days | Keep messages on the topic itself for this many days (1-31), so a subscription can seek back or a new one replay them. Null: the topic keeps nothing; subscriptions hold their own backlog. | `number` | `null` | no |
+| message_storage_policy | Data residency: the regions where messages published to the topic and the dead-letter topic may be stored, e.g. ["us-east1", "us-central1"]. Publishes from other regions are routed to an allowed one. enforce_in_transit = true also fails publish and subscribe calls made in regions outside the list. Null: no restriction beyond any organisation policy. | ```object({ allowed_persistence_regions = list(string) enforce_in_transit = optional(bool, false) })``` | `null` | no |
 | name_override | Verbatim topic name, only for adopting a topic that predates the naming convention (ADR-0013). Leave null for new topics. | `string` | `null` | no |
 | publishers | Principals granted roles/pubsub.publisher on the topic, keyed by a stable member name, so a principal created in the same apply can be granted. Each is an additive binding. Nobody can publish by default. Public principals are rejected. | `map(string)` | `{}` | no |
 | subscriptions | Pull subscriptions on the topic, keyed by a short kebab-case name. Each retains unacknowledged messages for message_retention_days (1-31), never expires while idle unless expire_after_idle_days is set, retries with backoff between minimum_backoff_seconds and maximum_backoff_seconds, and sends a message to the dead-letter topic after max_delivery_attempts (5-100) when dead lettering is on. subscribers are principals granted roles/pubsub.subscriber on that subscription, keyed by a stable member name. push makes it a push subscription: Pub/Sub POSTs each message to endpoint (https) with an OIDC token for service_account_email, and audience if set (default: the endpoint URL). Unauthenticated push is not offered. | ```map(object({ ack_deadline_seconds = optional(number, 60) message_retention_days = optional(number, 7) retain_acked_messages = optional(bool, false) expire_after_idle_days = optional(number) max_delivery_attempts = optional(number, 5) minimum_backoff_seconds = optional(number, 10) maximum_backoff_seconds = optional(number, 600) enable_message_ordering = optional(bool, false) enable_exactly_once_delivery = optional(bool, false) filter = optional(string) subscribers = optional(map(string), {}) push = optional(object({ endpoint = string service_account_email = string audience = optional(string) })) }))``` | `{}` | no |

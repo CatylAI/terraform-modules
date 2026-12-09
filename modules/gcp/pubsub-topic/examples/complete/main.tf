@@ -40,7 +40,10 @@ module "tasks" {
   }
 
   dead_letter = { enabled = true, retention_days = 14 }
-  encryption  = { kms_key_name = "projects/acme-kms/locations/us-east1/keyRings/pubsub/cryptoKeys/orders" }
+
+  # Residency: messages are stored only in these regions, on both topics.
+  message_storage_policy = { allowed_persistence_regions = ["us-east1", "us-central1"], enforce_in_transit = false }
+  encryption             = { kms_key_name = "projects/acme-kms/locations/us-east1/keyRings/pubsub/cryptoKeys/orders" }
 
   deletion_protection = { enabled = true }
 }
