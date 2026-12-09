@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/CatylAI/terraform-modules/compare/github-org-settings-v0.2.0...github-org-settings-v0.2.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **github-org-settings:** make the two-factor check opt-in ([#64](https://github.com/CatylAI/terraform-modules/issues/64)) ([1e84159](https://github.com/CatylAI/terraform-modules/commit/1e84159d8234f988402031ba44bd259f36d42649))
+
 ## [0.2.0](https://github.com/CatylAI/terraform-modules/compare/github-org-settings-v0.1.0...github-org-settings-v0.2.0) (2026-12-09)
 
 
