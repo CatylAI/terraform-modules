@@ -41,7 +41,7 @@ variable "project_id" {
 }
 
 variable "location" {
-  description = "Where the data lives: a multi-region (US, EU) or a region (us-east1). Fixed at creation; changing it replaces the dataset. A billing export dataset must be in US or EU to receive data from before its creation."
+  description = "Where the data lives: a region such as us-east1, the normal choice, or a multi-region (US, EU). A multi-region is capacity, not a default (ADR-0021): use it only when something needs it, such as a billing export that must backfill history from before the dataset existed, which only US and EU receive. Fixed at creation; changing it replaces the dataset."
   type        = string
 
   validation {
@@ -57,10 +57,10 @@ variable "description" {
 }
 
 variable "retention" {
-  description = "How long data lives (MS-14.3). partition_expiration_days drops each partition of a partitioned table that many days after its partition date; table_expiration_days drops each new table that many days after it is created. Both default to 400 days, a little over a year of history. 0 turns that expiration off, an explicit override: a billing export sets table_expiration_days = 0 so the export table itself is kept, and leaves partition expiration on. Set at the dataset, these apply to tables created afterwards."
+  description = "How long data lives (MS-14.3). partition_expiration_days drops each partition of a partitioned table that many days after its partition date; it defaults to 400 days, a little over a year of history, and 0 turns it off as an explicit override. table_expiration_days drops each new table that many days after it is created; it defaults to 0 (off), because a table is live current-state data that MS-14.3 never expires by default. Set it above 0 for scratch or staging tables. Set at the dataset, these apply to tables created afterwards."
   type = object({
     partition_expiration_days = optional(number, 400)
-    table_expiration_days     = optional(number, 400)
+    table_expiration_days     = optional(number, 0)
   })
   default  = {}
   nullable = false

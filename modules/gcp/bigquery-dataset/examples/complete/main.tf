@@ -16,7 +16,7 @@ module "billing" {
   location      = "US" # the billing export backfills history only into US or EU
   description   = "Cloud Billing export"
 
-  # Keep the export table; drop daily partitions after two years.
+  # Keep the export table (the default); drop daily partitions after two years.
   retention = { partition_expiration_days = 730, table_expiration_days = 0 }
 
   time_travel_hours     = 168

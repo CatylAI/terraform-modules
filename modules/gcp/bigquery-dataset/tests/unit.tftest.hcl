@@ -19,14 +19,14 @@ variables {
   }
   name       = "billing"
   project_id = "acme-uat"
-  location   = "US"
+  location   = "us-east1"
 }
 
 run "dataset_secure_defaults" {
   command = plan
 
   assert {
-    condition     = google_bigquery_dataset.this[0].dataset_id == "acme_uat_orders_billing" && google_bigquery_dataset.this[0].project == "acme-uat" && google_bigquery_dataset.this[0].location == "US"
+    condition     = google_bigquery_dataset.this[0].dataset_id == "acme_uat_orders_billing" && google_bigquery_dataset.this[0].project == "acme-uat" && google_bigquery_dataset.this[0].location == "us-east1"
     error_message = "the dataset ID must be <tenant>_<environment>_<component>_<name>, in project_id and location."
   }
   assert {
@@ -59,20 +59,49 @@ run "retention_bounded_by_default" {
     error_message = "partitions expire after 400 days by default (MS-14.3)."
   }
   assert {
-    condition     = google_bigquery_dataset.this[0].default_table_expiration_ms == 400 * 86400000
-    error_message = "tables expire after 400 days by default (MS-14.3)."
+    condition     = google_bigquery_dataset.this[0].default_table_expiration_ms == null
+    error_message = "tables never expire by default: a table is live current-state data (MS-14.3, ADR-0021)."
   }
 }
 
 run "billing_history_override" {
   command = plan
   variables {
-    retention = { table_expiration_days = 0 }
+    location  = "US"
+    retention = { partition_expiration_days = 730 }
   }
 
   assert {
-    condition     = google_bigquery_dataset.this[0].default_table_expiration_ms == null && google_bigquery_dataset.this[0].default_partition_expiration_ms == 400 * 86400000
-    error_message = "table_expiration_days = 0 must turn table expiration off and keep partition expiration."
+    condition     = google_bigquery_dataset.this[0].location == "US"
+    error_message = "a multi-region location must still be accepted, for a billing export that backfills history."
+  }
+  assert {
+    condition     = google_bigquery_dataset.this[0].default_table_expiration_ms == null && google_bigquery_dataset.this[0].default_partition_expiration_ms == 730 * 86400000
+    error_message = "a billing export keeps its table (the default) and drops partitions after partition_expiration_days."
+  }
+}
+
+run "table_expiration_override" {
+  command = plan
+  variables {
+    retention = { table_expiration_days = 30 }
+  }
+
+  assert {
+    condition     = google_bigquery_dataset.this[0].default_table_expiration_ms == 30 * 86400000 && google_bigquery_dataset.this[0].default_partition_expiration_ms == 400 * 86400000
+    error_message = "table_expiration_days above 0 must set table expiration and keep partition expiration."
+  }
+}
+
+run "partition_expiration_off" {
+  command = plan
+  variables {
+    retention = { partition_expiration_days = 0 }
+  }
+
+  assert {
+    condition     = google_bigquery_dataset.this[0].default_partition_expiration_ms == null
+    error_message = "partition_expiration_days = 0 must turn partition expiration off."
   }
 }
 
@@ -196,6 +225,12 @@ run "rejects_invalid_location" {
 run "rejects_negative_retention" {
   command = plan
   variables { retention = { partition_expiration_days = -1 } }
+  expect_failures = [var.retention]
+}
+
+run "rejects_fractional_table_retention" {
+  command = plan
+  variables { retention = { table_expiration_days = 1.5 } }
   expect_failures = [var.retention]
 }
 
