@@ -53,6 +53,14 @@ run "service_secure_defaults" {
     condition     = google_cloud_run_v2_service.this[0].template[0].execution_environment == "EXECUTION_ENVIRONMENT_GEN2" && google_cloud_run_v2_service.this[0].template[0].timeout == "60s"
     error_message = "gen2 execution environment and a 60s request timeout by default."
   }
+  assert {
+    condition     = length(google_cloud_run_v2_service.this[0].binary_authorization) == 1 && google_cloud_run_v2_service.this[0].binary_authorization[0].use_default == true && google_cloud_run_v2_service.this[0].binary_authorization[0].policy == null
+    error_message = "Binary Authorization must enforce the project's default policy by default (MS-5.6, ADR-0022)."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].template[0].encryption_key == null
+    error_message = "Google-managed encryption by default: no customer-managed key unless encryption.kms_key_name is set."
+  }
 }
 
 run "container_defaults" {
@@ -262,6 +270,42 @@ run "complete_configuration" {
     condition     = google_cloud_run_v2_service.this[0].template[0].timeout == "300s" && google_cloud_run_v2_service.this[0].template[0].encryption_key == "projects/acme-uat/locations/us-east1/keyRings/run/cryptoKeys/orders" && google_cloud_run_v2_service.this[0].deletion_protection == false
     error_message = "timeout, encryption and deletion protection must be passed through."
   }
+}
+
+run "binary_authorization_named_policy" {
+  command = plan
+  variables {
+    binary_authorization = { policy = "projects/acme-uat/platforms/cloudRun/policies/require-attestation" }
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].binary_authorization[0].policy == "projects/acme-uat/platforms/cloudRun/policies/require-attestation" && google_cloud_run_v2_service.this[0].binary_authorization[0].use_default == null
+    error_message = "a named policy must replace use_default, never be set alongside it."
+  }
+}
+
+run "binary_authorization_can_be_switched_off" {
+  command = plan
+  variables {
+    binary_authorization = { enabled = false }
+  }
+
+  assert {
+    condition     = length(google_cloud_run_v2_service.this[0].binary_authorization) == 0
+    error_message = "binary_authorization.enabled = false must drop the block."
+  }
+}
+
+run "rejects_malformed_binary_authorization_policy" {
+  command = plan
+  variables { binary_authorization = { policy = "require-attestation" } }
+  expect_failures = [var.binary_authorization]
+}
+
+run "rejects_binary_authorization_policy_when_disabled" {
+  command = plan
+  variables { binary_authorization = { enabled = false, policy = "projects/acme-uat/platforms/cloudRun/policies/require-attestation" } }
+  expect_failures = [var.binary_authorization]
 }
 
 run "rejects_public_ingress_without_justification" {
