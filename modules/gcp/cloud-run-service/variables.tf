@@ -284,6 +284,26 @@ variable "encryption" {
   }
 }
 
+variable "binary_authorization" {
+  description = "Binary Authorization enforcement (module-standard MS-5.6, ADR-0022). Enabled by default: Cloud Run admits a revision only if its image satisfies the project's default policy, or the named Cloud Run platform policy when policy is set (projects/<p>/platforms/cloudRun/<policy>). The policy belongs to the project's root; a new project's default policy allows every image, so enabling this changes nothing until the root tightens it. Needs binaryauthorization.googleapis.com enabled in the project. enabled = false turns enforcement off."
+  type = object({
+    enabled = optional(bool, true)
+    policy  = optional(string)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = var.binary_authorization.policy == null || can(regex("^projects/[^/]+/platforms/cloudRun/\\S+$", coalesce(var.binary_authorization.policy, "x")))
+    error_message = "binary_authorization.policy must be a Cloud Run platform policy path, projects/<p>/platforms/cloudRun/<policy>, or null for the project's default policy."
+  }
+
+  validation {
+    condition     = var.binary_authorization.enabled || var.binary_authorization.policy == null
+    error_message = "binary_authorization.policy has no effect with enabled = false; remove it or enable enforcement."
+  }
+}
+
 variable "deletion_protection" {
   description = "When enabled, Terraform refuses to destroy the service."
   type = object({

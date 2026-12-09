@@ -58,6 +58,10 @@ run "topic_only_by_default" {
     condition     = length(data.google_project.this) == 0
     error_message = "the project is not read when no dead-letter topic exists."
   }
+  assert {
+    condition     = length(google_pubsub_topic.this[0].message_storage_policy) == 0
+    error_message = "no message storage policy by default: residency is an explicit choice."
+  }
 }
 
 run "subscription_secure_defaults" {
@@ -315,6 +319,70 @@ run "adopted_push_subscription" {
     condition     = google_pubsub_topic.dead_letter[0].name == "studio-outbox-dead" && google_pubsub_subscription.dead_letter[0].name == "studio-outbox-dead" && google_pubsub_topic.dead_letter[0].message_retention_duration == "604800s"
     error_message = "dead_letter.name_override must name the dead-letter topic and subscription, and topic_retention_days set the topic's retention."
   }
+}
+
+run "push_subscription_default_shape" {
+  command = plan
+  variables {
+    subscriptions = {
+      publisher = {
+        push = {
+          endpoint              = "https://orders-api-abc123-ue.a.run.app/pubsub/tasks"
+          service_account_email = "acme-uat-orders-push@acme-uat.iam.gserviceaccount.com"
+        }
+      }
+    }
+  }
+
+  assert {
+    condition     = length(google_pubsub_subscription.this["publisher"].push_config) == 1 && length(google_pubsub_subscription.this["publisher"].push_config[0].oidc_token) == 1
+    error_message = "a push subscription must always authenticate with an OIDC token."
+  }
+  assert {
+    condition     = google_pubsub_subscription.this["publisher"].push_config[0].oidc_token[0].service_account_email == "acme-uat-orders-push@acme-uat.iam.gserviceaccount.com" && google_pubsub_subscription.this["publisher"].push_config[0].oidc_token[0].audience == null
+    error_message = "the OIDC token is for push.service_account_email, and its audience defaults to the endpoint URL (null)."
+  }
+}
+
+run "message_storage_policy_for_residency" {
+  command = plan
+  variables {
+    subscriptions          = { workers = {} }
+    message_storage_policy = { allowed_persistence_regions = ["us-east1", "us-central1"], enforce_in_transit = true }
+  }
+
+  assert {
+    condition     = google_pubsub_topic.this[0].message_storage_policy[0].allowed_persistence_regions == toset(["us-east1", "us-central1"]) && google_pubsub_topic.this[0].message_storage_policy[0].enforce_in_transit == true
+    error_message = "message_storage_policy must restrict where the topic stores messages."
+  }
+  assert {
+    condition     = google_pubsub_topic.dead_letter[0].message_storage_policy[0].allowed_persistence_regions == toset(["us-east1", "us-central1"])
+    error_message = "the dead-letter topic must keep messages in the same regions as the topic."
+  }
+}
+
+run "message_storage_policy_enforce_in_transit_defaults_off" {
+  command = plan
+  variables {
+    message_storage_policy = { allowed_persistence_regions = ["us-east1"] }
+  }
+
+  assert {
+    condition     = google_pubsub_topic.this[0].message_storage_policy[0].enforce_in_transit == false
+    error_message = "enforce_in_transit is off unless set."
+  }
+}
+
+run "rejects_empty_message_storage_regions" {
+  command = plan
+  variables { message_storage_policy = { allowed_persistence_regions = [] } }
+  expect_failures = [var.message_storage_policy]
+}
+
+run "rejects_invalid_message_storage_region" {
+  command = plan
+  variables { message_storage_policy = { allowed_persistence_regions = ["US"] } }
+  expect_failures = [var.message_storage_policy]
 }
 
 run "rejects_http_push_endpoint" {

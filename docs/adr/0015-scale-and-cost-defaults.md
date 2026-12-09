@@ -1,6 +1,7 @@
 # ADR-0015: Safety is a default, capacity is an input; accumulating data has bounded retention
 
 Status: Accepted
+Amended by: ADR-0021 (redundancy across zones is safety, not capacity), 2026-12-09
 Decided by: Shawn LoPresto, 2026-11-17 (requirement: scale from startup through growth, cost-effective at any scale)
 
 ## Context

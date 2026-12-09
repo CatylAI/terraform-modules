@@ -36,6 +36,10 @@
       "component": "gcp-workload-identity-pool",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/github/app-installation": {
+      "component": "github-app-installation",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/github/org-ruleset": {
       "component": "github-org-ruleset",
       "changelog-path": "CHANGELOG.md"

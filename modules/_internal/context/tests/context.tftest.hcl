@@ -193,6 +193,34 @@ run "rejects_reserved_label_key" {
   expect_failures = [var.context]
 }
 
+run "rejects_public_access_label" {
+  command = plan
+  variables {
+    context = { tenant = "acme", environment = "uat", component = "orders", repo = "orders-service", labels = { public-access = "true" } }
+  }
+  expect_failures = [var.context]
+}
+
+run "accepts_57_caller_labels" {
+  command = plan
+  variables {
+    context = { tenant = "acme", environment = "uat", component = "orders", repo = "orders-service", labels = { for i in range(57) : "label-${i}" => "v" } }
+  }
+
+  assert {
+    condition     = length(output.labels) == 63
+    error_message = "57 caller labels plus the 6 reserved labels must be accepted, leaving room for the public-access marker within GCP's 64."
+  }
+}
+
+run "rejects_58_caller_labels" {
+  command = plan
+  variables {
+    context = { tenant = "acme", environment = "uat", component = "orders", repo = "orders-service", labels = { for i in range(58) : "label-${i}" => "v" } }
+  }
+  expect_failures = [var.context]
+}
+
 run "rejects_non_kebab_name" {
   command = plan
   variables { name = "Uploads_Bucket" }
