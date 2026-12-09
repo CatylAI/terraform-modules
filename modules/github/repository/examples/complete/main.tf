@@ -61,7 +61,7 @@ module "repository" {
     require_last_push_approval        = true
     required_review_thread_resolution = true
     required_linear_history           = true
-    required_signatures               = false
+    required_signatures               = true
     # A pull request opened with GITHUB_TOKEN (release-please, other bots) starts no workflow, so a
     # required check never reports on it and the pull request stalls. Require only checks that
     # report on every pull request, or let those bots bypass.
@@ -71,6 +71,12 @@ module "repository" {
     strict_required_status_checks = true
     bypass_actors = {
       release-app = { actor_type = "Integration", actor_id = 123456, bypass_mode = "pull_request" }
+      # bypass_mode = "always" is an opening (MS-5.3): it needs a justification of 20+ characters.
+      org-admins = {
+        actor_type    = "OrganizationAdmin"
+        bypass_mode   = "always"
+        justification = "Break-glass for a broken default branch; every use is reviewed from the audit log"
+      }
     }
   }
 

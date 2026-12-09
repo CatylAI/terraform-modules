@@ -22,4 +22,8 @@ module "app_installation" {
     billing = "billing-api"
     profile = ".github"
   }
+
+  # Off by default: attachments are additive. On, the map above becomes the installation's whole
+  # repository list, and repositories attached anywhere else are removed (README).
+  authoritative = { enabled = false }
 }
