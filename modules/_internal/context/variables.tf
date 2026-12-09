@@ -5,7 +5,7 @@ variable "context" {
       environment           one of allowed_environments
       component             the root's component, kebab-case
       repo                  repository holding the root
-      labels                extra labels; reserved keys are rejected
+      labels                extra labels, at most 57; reserved keys are rejected
       allowed_environments  override of the environment vocabulary (default: contracts/environments.v1.json)
       name_prefix           override of the computed <tenant>-<environment>-<component> prefix
   EOT
@@ -64,9 +64,18 @@ variable "context" {
     error_message = "context.labels values may contain only lowercase letters, digits, '_' and '-' (at most 63 characters)."
   }
 
+  # public-access is the MS-5.3 marker a module sets on a justified public opening (gcp/gcs-bucket).
+  # Reserving it means the label is only ever true where a justification was given.
   validation {
-    condition     = length(setintersection(keys(var.context.labels), ["managed-by", "tenant", "environment", "component", "repo", "module"])) == 0
-    error_message = "context.labels must not set a reserved key: managed-by, tenant, environment, component, repo, module. The module sets them."
+    condition     = length(setintersection(keys(var.context.labels), ["managed-by", "tenant", "environment", "component", "repo", "module", "public-access"])) == 0
+    error_message = "context.labels must not set a reserved key: managed-by, tenant, environment, component, repo, module, public-access. The modules set them."
+  }
+
+  # GCP allows 64 labels per resource. The six reserved labels are always applied, and a module
+  # may add the public-access marker, so a caller gets 64 - 6 - 1 = 57.
+  validation {
+    condition     = length(var.context.labels) <= 57
+    error_message = "context.labels may hold at most 57 labels: GCP allows 64 per resource, and the modules reserve 7 (managed-by, tenant, environment, component, repo, module, public-access)."
   }
 }
 
