@@ -92,6 +92,14 @@ run "secure_defaults" {
     error_message = "the ruleset must require a pull request with one approval and code-owner review, dismissing stale approvals."
   }
   assert {
+    condition     = github_repository_ruleset.this[0].rules[0].pull_request[0].require_last_push_approval == true
+    error_message = "the most recent push must be approved by someone other than its author by default (ADR-0023)."
+  }
+  assert {
+    condition     = github_repository_ruleset.this[0].rules[0].required_linear_history == true && github_repository_ruleset.this[0].rules[0].required_signatures == true
+    error_message = "the ruleset must require linear history and signed commits by default (ADR-0023)."
+  }
+  assert {
     condition     = length(github_repository_ruleset.this[0].rules[0].required_status_checks) == 0
     error_message = "no status check is required by default (a required check stalls GITHUB_TOKEN pull requests)."
   }
@@ -338,8 +346,11 @@ run "overrides_keep_other_defaults" {
     default_branch_ruleset = {
       required_approving_review_count = 0
       require_code_owner_review       = false
+      require_last_push_approval      = false
+      required_linear_history         = false
+      required_signatures             = false
       bypass_actors = {
-        maintainers = { actor_type = "RepositoryRole", actor_id = 2, bypass_mode = "always" }
+        maintainers = { actor_type = "RepositoryRole", actor_id = 2, bypass_mode = "always", justification = "Break-glass for release hotfixes, reviewed after use" }
       }
     }
   }
@@ -360,6 +371,15 @@ run "overrides_keep_other_defaults" {
       github_repository_ruleset.this[0].rules[0].deletion == true
     )
     error_message = "review overrides must apply while force-push and deletion blocks stay."
+  }
+  assert {
+    condition = (
+      github_repository_ruleset.this[0].rules[0].pull_request[0].require_last_push_approval == false &&
+      github_repository_ruleset.this[0].rules[0].required_linear_history == false &&
+      github_repository_ruleset.this[0].rules[0].required_signatures == false &&
+      github_repository_ruleset.this[0].rules[0].pull_request[0].dismiss_stale_reviews_on_push == true
+    )
+    error_message = "the strict defaults must each be switchable off explicitly, keeping the rest (ADR-0023)."
   }
   assert {
     condition     = length(github_repository_ruleset.this[0].bypass_actors) == 1 && github_repository_ruleset.this[0].bypass_actors[0].actor_type == "RepositoryRole" && github_repository_ruleset.this[0].bypass_actors[0].bypass_mode == "always"
@@ -460,6 +480,35 @@ run "rejects_unknown_bypass_mode" {
   expect_failures = [var.default_branch_ruleset]
 }
 
+run "pull_request_bypass_needs_no_justification" {
+  command = plan
+  variables {
+    default_branch_ruleset = {
+      bypass_actors = {
+        release-app = { actor_type = "Integration", actor_id = 98765 }
+        deploy-key  = { actor_type = "DeployKey", bypass_mode = "exempt" }
+      }
+    }
+  }
+
+  assert {
+    condition     = length(github_repository_ruleset.this[0].bypass_actors) == 2 && alltrue([for a in github_repository_ruleset.this[0].bypass_actors : a.bypass_mode != "always"])
+    error_message = "pull_request and exempt bypass actors are not MS-5.3 openings and must plan without a justification."
+  }
+}
+
+run "rejects_always_bypass_without_justification" {
+  command = plan
+  variables { default_branch_ruleset = { bypass_actors = { admins = { actor_type = "RepositoryRole", actor_id = 5, bypass_mode = "always" } } } }
+  expect_failures = [var.default_branch_ruleset]
+}
+
+run "rejects_always_bypass_with_short_justification" {
+  command = plan
+  variables { default_branch_ruleset = { bypass_actors = { admins = { actor_type = "RepositoryRole", actor_id = 5, bypass_mode = "always", justification = "  break glass        " } } } }
+  expect_failures = [var.default_branch_ruleset]
+}
+
 run "rejects_label_colour_with_hash" {
   command = plan
   variables { labels = { bug = { color = "#d73a4a" } } }
@@ -501,6 +550,36 @@ run "rejects_secret_looking_variable" {
   command = plan
   variables { actions_variables = { DEPLOY_TOKEN = "x" } }
   expect_failures = [var.actions_variables]
+}
+
+run "rejects_secret_segment_anywhere_in_the_name" {
+  command = plan
+  variables { actions_variables = { API_TOKEN = "x" } }
+  expect_failures = [var.actions_variables]
+}
+
+run "rejects_secret_segment_in_lower_case" {
+  command = plan
+  variables { actions_variables = { ssh_private_key_path = "x" } }
+  expect_failures = [var.actions_variables]
+}
+
+# The check matches whole underscore-separated words, so a name that merely contains one of them
+# inside a longer word is ordinary configuration.
+run "accepts_names_that_only_contain_a_secret_word" {
+  command = plan
+  variables {
+    actions_variables = {
+      TOKENIZER_MODEL = "bpe"
+      SECRETARY_EMAIL = "office@example.com"
+      PASSWORDLESS    = "true"
+    }
+  }
+
+  assert {
+    condition     = toset(keys(github_actions_variable.this)) == toset(["TOKENIZER_MODEL", "SECRETARY_EMAIL", "PASSWORDLESS"])
+    error_message = "names that contain a secret word only inside a longer word must be accepted."
+  }
 }
 
 run "rejects_invalid_repository_name" {

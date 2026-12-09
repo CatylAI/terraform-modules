@@ -56,17 +56,27 @@ run "secure_defaults" {
     error_message = "a branch ruleset must block deletion and force pushes by default."
   }
   assert {
-    condition = (
-      github_organization_ruleset.this[0].rules[0].creation == false &&
-      github_organization_ruleset.this[0].rules[0].update == false &&
-      github_organization_ruleset.this[0].rules[0].required_linear_history == false &&
-      github_organization_ruleset.this[0].rules[0].required_signatures == false
-    )
-    error_message = "creation, update, linear history and signatures must be off by default."
+    condition     = github_organization_ruleset.this[0].rules[0].creation == false && github_organization_ruleset.this[0].rules[0].update == false
+    error_message = "creation and update must not be restricted by default."
   }
   assert {
-    condition     = length(github_organization_ruleset.this[0].rules[0].pull_request) == 0
-    error_message = "no pull request rule unless the caller sets one."
+    condition     = github_organization_ruleset.this[0].rules[0].required_linear_history == true && github_organization_ruleset.this[0].rules[0].required_signatures == true
+    error_message = "linear history and signed commits must be required by default (ADR-0023)."
+  }
+  assert {
+    condition = (
+      length(github_organization_ruleset.this[0].rules[0].pull_request) == 1 &&
+      github_organization_ruleset.this[0].rules[0].pull_request[0].required_approving_review_count == 1 &&
+      github_organization_ruleset.this[0].rules[0].pull_request[0].require_code_owner_review == true &&
+      github_organization_ruleset.this[0].rules[0].pull_request[0].dismiss_stale_reviews_on_push == true &&
+      github_organization_ruleset.this[0].rules[0].pull_request[0].require_last_push_approval == true &&
+      github_organization_ruleset.this[0].rules[0].pull_request[0].required_review_thread_resolution == false
+    )
+    error_message = "a branch ruleset must require a pull request by default: one approval, code-owner review, stale approvals dismissed, last push approval (ADR-0023)."
+  }
+  assert {
+    condition     = github_organization_ruleset.this[0].conditions[0].repository_id == null
+    error_message = "repository_id must not be sent when repositories are targeted by name."
   }
   assert {
     condition     = length(github_organization_ruleset.this[0].rules[0].required_status_checks) == 0
@@ -100,6 +110,32 @@ run "tag_ruleset_keeps_the_deletion_and_force_push_blocks" {
   assert {
     condition     = github_organization_ruleset.this[0].rules[0].deletion == true && github_organization_ruleset.this[0].rules[0].non_fast_forward == true
     error_message = "tags must not be deletable or movable by default."
+  }
+  assert {
+    condition     = length(github_organization_ruleset.this[0].rules[0].pull_request) == 0
+    error_message = "a tag ruleset must never carry the pull request rule; tags are not merged through pull requests."
+  }
+}
+
+run "repositories_can_be_targeted_by_id" {
+  command = plan
+  variables {
+    conditions = {
+      repository_id = [123456789, 987654321]
+    }
+  }
+
+  assert {
+    condition     = github_organization_ruleset.this[0].conditions[0].repository_id == tolist([123456789, 987654321])
+    error_message = "repository_id must be passed through in order."
+  }
+  assert {
+    condition     = length(github_organization_ruleset.this[0].conditions[0].repository_name) == 0
+    error_message = "repository_name must be omitted when repositories are targeted by id."
+  }
+  assert {
+    condition     = github_organization_ruleset.this[0].conditions[0].ref_name[0].include == tolist(["~DEFAULT_BRANCH"])
+    error_message = "the ref condition must keep its default when repositories are targeted by id."
   }
 }
 
@@ -145,7 +181,7 @@ run "disabled_creates_nothing" {
       required_status_checks = { "ci / test" = {} }
     }
     bypass_actors = {
-      org-admins = { actor_type = "OrganizationAdmin", bypass_mode = "always" }
+      org-admins = { actor_type = "OrganizationAdmin", bypass_mode = "always", justification = "Break-glass for a broken default branch, reviewed after use" }
     }
   }
 
@@ -172,7 +208,7 @@ run "bypass_actors_come_from_their_map" {
   command = plan
   variables {
     bypass_actors = {
-      org-admins    = { actor_type = "OrganizationAdmin", bypass_mode = "always" }
+      org-admins    = { actor_type = "OrganizationAdmin", bypass_mode = "always", justification = "Break-glass for a broken default branch, reviewed after use" }
       release-team  = { actor_type = "Team", actor_id = 1234567 }
       repo-admins   = { actor_type = "RepositoryRole", actor_id = 5, bypass_mode = "exempt" }
       release-robot = { actor_type = "Integration", actor_id = 98765, bypass_mode = "pull_request" }
@@ -190,7 +226,7 @@ run "bypass_actors_come_from_their_map" {
       contains([for a in github_organization_ruleset.this[0].bypass_actors : a.bypass_mode if a.actor_type == "RepositoryRole" && a.actor_id == 5], "exempt") &&
       contains([for a in github_organization_ruleset.this[0].bypass_actors : a.bypass_mode if a.actor_type == "Integration" && a.actor_id == 98765], "pull_request")
     )
-    error_message = "each actor must carry its type, id (none for OrganizationAdmin) and mode; bypass_mode defaults to pull_request."
+    error_message = "each actor must carry its type, id (none for OrganizationAdmin) and mode; bypass_mode defaults to pull_request, and only always needs a justification."
   }
   assert {
     condition     = github_organization_ruleset.this[0].rules[0].deletion == true && github_organization_ruleset.this[0].rules[0].non_fast_forward == true
@@ -229,10 +265,10 @@ run "branch_ruleset_with_pull_request_and_required_checks" {
       github_organization_ruleset.this[0].rules[0].pull_request[0].required_approving_review_count == 1 &&
       github_organization_ruleset.this[0].rules[0].pull_request[0].require_code_owner_review == true &&
       github_organization_ruleset.this[0].rules[0].pull_request[0].dismiss_stale_reviews_on_push == true &&
-      github_organization_ruleset.this[0].rules[0].pull_request[0].require_last_push_approval == false &&
+      github_organization_ruleset.this[0].rules[0].pull_request[0].require_last_push_approval == true &&
       github_organization_ruleset.this[0].rules[0].pull_request[0].required_review_thread_resolution == false
     )
-    error_message = "pull_request = {} must require one approval and code-owner review, dismissing stale approvals."
+    error_message = "pull_request = {} must require one approval, code-owner review and last push approval, dismissing stale approvals."
   }
   assert {
     condition     = length(github_organization_ruleset.this[0].rules[0].required_status_checks) == 1 && length(github_organization_ruleset.this[0].rules[0].required_status_checks[0].required_check) == 2
@@ -258,13 +294,15 @@ run "branch_ruleset_with_pull_request_and_required_checks" {
 run "overrides_keep_other_defaults" {
   command = plan
   variables {
-    enforcement = "evaluate"
+    enforcement               = "evaluate"
+    enforcement_justification = "Report-only for two weeks while repositories adopt signed commits"
     rules = {
-      deletion                = false
-      required_linear_history = true
+      deletion            = false
+      required_signatures = false
       pull_request = {
         required_approving_review_count = 0
         require_code_owner_review       = false
+        require_last_push_approval      = false
       }
     }
   }
@@ -277,6 +315,7 @@ run "overrides_keep_other_defaults" {
     condition = (
       github_organization_ruleset.this[0].rules[0].deletion == false &&
       github_organization_ruleset.this[0].rules[0].non_fast_forward == true &&
+      github_organization_ruleset.this[0].rules[0].required_signatures == false &&
       github_organization_ruleset.this[0].rules[0].required_linear_history == true
     )
     error_message = "one rule override must keep the other rule defaults."
@@ -285,6 +324,7 @@ run "overrides_keep_other_defaults" {
     condition = (
       github_organization_ruleset.this[0].rules[0].pull_request[0].required_approving_review_count == 0 &&
       github_organization_ruleset.this[0].rules[0].pull_request[0].require_code_owner_review == false &&
+      github_organization_ruleset.this[0].rules[0].pull_request[0].require_last_push_approval == false &&
       github_organization_ruleset.this[0].rules[0].pull_request[0].dismiss_stale_reviews_on_push == true
     )
     error_message = "one pull request override must keep the other pull request defaults."
@@ -297,9 +337,12 @@ run "checks_only_ruleset" {
   command = plan
   variables {
     rules = {
-      deletion               = false
-      non_fast_forward       = false
-      required_status_checks = { "ci / test" = {} }
+      deletion                = false
+      non_fast_forward        = false
+      required_linear_history = false
+      required_signatures     = false
+      pull_request            = { enabled = false }
+      required_status_checks  = { "ci / test" = {} }
     }
   }
 
@@ -307,10 +350,12 @@ run "checks_only_ruleset" {
     condition = (
       github_organization_ruleset.this[0].rules[0].deletion == false &&
       github_organization_ruleset.this[0].rules[0].non_fast_forward == false &&
+      github_organization_ruleset.this[0].rules[0].required_linear_history == false &&
+      github_organization_ruleset.this[0].rules[0].required_signatures == false &&
       length(github_organization_ruleset.this[0].rules[0].pull_request) == 0 &&
       length(github_organization_ruleset.this[0].rules[0].required_status_checks) == 1
     )
-    error_message = "the deletion and force-push blocks must be switchable off, leaving only the required check."
+    error_message = "every default rule must be switchable off, leaving only the required check."
   }
 }
 
@@ -348,8 +393,73 @@ run "rejects_missing_target" {
 
 run "rejects_unknown_enforcement" {
   command = plan
-  variables { enforcement = "enforced" }
+  variables {
+    enforcement               = "enforced"
+    enforcement_justification = "A justification long enough to pass on its own"
+  }
   expect_failures = [var.enforcement]
+}
+
+run "rejects_disabled_enforcement_without_justification" {
+  command = plan
+  variables { enforcement = "disabled" }
+  expect_failures = [var.enforcement]
+}
+
+run "rejects_evaluate_enforcement_with_short_justification" {
+  command = plan
+  variables {
+    enforcement               = "evaluate"
+    enforcement_justification = "     trial run      "
+  }
+  expect_failures = [var.enforcement]
+}
+
+run "rejects_always_bypass_without_justification" {
+  command = plan
+  variables { bypass_actors = { org-admins = { actor_type = "OrganizationAdmin", bypass_mode = "always" } } }
+  expect_failures = [var.bypass_actors]
+}
+
+run "rejects_always_bypass_with_short_justification" {
+  command = plan
+  variables { bypass_actors = { org-admins = { actor_type = "OrganizationAdmin", bypass_mode = "always", justification = "break glass" } } }
+  expect_failures = [var.bypass_actors]
+}
+
+run "rejects_both_repository_name_and_id" {
+  command = plan
+  variables {
+    conditions = {
+      repository_name = { include = ["~ALL"] }
+      repository_id   = [123456789]
+    }
+  }
+  expect_failures = [var.conditions]
+}
+
+run "rejects_neither_repository_name_nor_id" {
+  command = plan
+  variables {
+    conditions = { ref_name = { include = ["~DEFAULT_BRANCH"] } }
+  }
+  expect_failures = [var.conditions]
+}
+
+run "rejects_empty_repository_id" {
+  command = plan
+  variables {
+    conditions = { repository_id = [] }
+  }
+  expect_failures = [var.conditions]
+}
+
+run "rejects_non_positive_repository_id" {
+  command = plan
+  variables {
+    conditions = { repository_id = [0] }
+  }
+  expect_failures = [var.conditions]
 }
 
 run "rejects_blank_ruleset_name" {
@@ -405,7 +515,7 @@ run "rejects_unknown_bypass_mode" {
 
 run "rejects_actor_id_on_id_less_actor" {
   command = plan
-  variables { bypass_actors = { org-admins = { actor_type = "OrganizationAdmin", actor_id = 1, bypass_mode = "always" } } }
+  variables { bypass_actors = { org-admins = { actor_type = "OrganizationAdmin", actor_id = 1, bypass_mode = "always", justification = "Break-glass for a broken default branch, reviewed after use" } } }
   expect_failures = [var.bypass_actors]
 }
 
@@ -435,7 +545,30 @@ run "rejects_empty_check_context" {
 
 run "rejects_ruleset_with_no_rules" {
   command = plan
-  variables { rules = { deletion = false, non_fast_forward = false } }
+  variables {
+    rules = {
+      deletion                = false
+      non_fast_forward        = false
+      required_linear_history = false
+      required_signatures     = false
+      pull_request            = { enabled = false }
+    }
+  }
+  expect_failures = [var.rules]
+}
+
+# A tag ruleset never carries the pull request rule, so it does not count towards "at least one".
+run "rejects_tag_ruleset_with_only_a_pull_request_rule" {
+  command = plan
+  variables {
+    target = "tag"
+    rules = {
+      deletion                = false
+      non_fast_forward        = false
+      required_linear_history = false
+      required_signatures     = false
+    }
+  }
   expect_failures = [var.rules]
 }
 
