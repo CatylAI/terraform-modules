@@ -264,15 +264,49 @@ run "rejects_empty_pattern" {
 
 run "admin_bypass_override_keeps_other_defaults" {
   command = plan
-  variables { admin_bypass = { enabled = true } }
+  variables {
+    admin_bypass = {
+      enabled       = true
+      justification = "Single maintainer: hotfixes must deploy while the reviewer is away"
+    }
+  }
 
   assert {
     condition     = github_repository_environment.this[0].can_admins_bypass == true
-    error_message = "admin_bypass.enabled must turn admin bypass on."
+    error_message = "admin_bypass.enabled with a justification must turn admin bypass on."
   }
   assert {
     condition     = toset(keys(github_repository_environment_deployment_policy.this)) == toset(["branch:main"])
     error_message = "the main-only policy must survive the admin bypass override."
+  }
+}
+
+# MS-5.3: admin bypass lets an administrator deploy past every protection rule, so turning it on
+# needs a written reason.
+run "rejects_admin_bypass_without_justification" {
+  command = plan
+  variables { admin_bypass = { enabled = true } }
+  expect_failures = [var.admin_bypass]
+}
+
+run "rejects_admin_bypass_with_short_justification" {
+  command = plan
+  variables {
+    admin_bypass = {
+      enabled       = true
+      justification = "   hotfixes          "
+    }
+  }
+  expect_failures = [var.admin_bypass]
+}
+
+run "admin_bypass_off_needs_no_justification" {
+  command = plan
+  variables { admin_bypass = { enabled = false, justification = null } }
+
+  assert {
+    condition     = github_repository_environment.this[0].can_admins_bypass == false
+    error_message = "admin bypass off must plan without a justification."
   }
 }
 

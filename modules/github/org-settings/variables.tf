@@ -66,13 +66,14 @@ variable "profile" {
 
 variable "member_privileges" {
   description = <<-EOT
-    What organisation members (not owners) may do. Defaults: base permission read on every
-    repository; members may create private repositories but not public ones; no forking of
-    private repositories; no GitHub Pages sites. create_internal_repositories applies to GitHub
+    What organisation members (not owners) may do. Defaults: base permission none, so a member
+    reaches a repository only through a team or a direct grant (ADR-0023); members may create
+    private repositories but not public ones; no forking of private repositories; no GitHub Pages
+    sites. create_internal_repositories applies to GitHub
     Enterprise Cloud organisations only; the provider does not send it for any other plan.
   EOT
   type = object({
-    default_repository_permission = optional(string, "read")
+    default_repository_permission = optional(string, "none")
     create_repositories           = optional(bool, true)
     create_public_repositories    = optional(bool, false)
     create_private_repositories   = optional(bool, true)
@@ -92,11 +93,11 @@ variable "member_privileges" {
 }
 
 variable "features" {
-  description = "Organisation features. Organisation and repository projects on (GitHub's own defaults); web commit sign-off off. web_commit_signoff_required asks for a Signed-off-by line on commits made in the web UI; it is not commit signature verification."
+  description = "Organisation features. Organisation and repository projects on (GitHub's own defaults); web commit sign-off required (ADR-0023). web_commit_signoff_required asks for a Signed-off-by line on commits made in the web UI, in every repository of the organisation; it is not commit signature verification."
   type = object({
     organization_projects       = optional(bool, true)
     repository_projects         = optional(bool, true)
-    web_commit_signoff_required = optional(bool, false)
+    web_commit_signoff_required = optional(bool, true)
   })
   default  = {}
   nullable = false
@@ -141,23 +142,26 @@ variable "new_repository_security" {
 variable "actions" {
   description = <<-EOT
     Which repositories may run GitHub Actions, and which actions they may use. Defaults: every
-    repository may run Actions; only GitHub-owned actions, actions from verified Marketplace
-    creators, the organisation's own actions and patterns_allowed may run (allowed_actions =
-    "selected").
+    repository may run Actions; only GitHub-owned actions, the organisation's own actions and
+    patterns_allowed may run (allowed_actions = "selected"). Actions from verified Marketplace
+    creators are not allowed by default (ADR-0023): a verified badge vouches for the publisher,
+    not for each release. List the ones you use in patterns_allowed, or set verified_allowed =
+    true.
 
     selected_repository_ids is required when enabled_repositories = "selected", and must be empty
     otherwise. patterns_allowed is accepted only with allowed_actions = "selected".
 
     sha_pinning_required is null (not managed) by default: turning it on fails every workflow that
     uses an action by tag, and the provider never sends false, so it cannot be turned off again
-    through Terraform. Set it to true only once every workflow pins actions by full commit SHA.
+    through Terraform. Set it to true only once every workflow pins actions by full commit SHA
+    (ADR-0023).
   EOT
   type = object({
     enabled_repositories    = optional(string, "all")
     selected_repository_ids = optional(set(number), [])
     allowed_actions         = optional(string, "selected")
     github_owned_allowed    = optional(bool, true)
-    verified_allowed        = optional(bool, true)
+    verified_allowed        = optional(bool, false)
     patterns_allowed        = optional(set(string), [])
     sha_pinning_required    = optional(bool)
   })
