@@ -35,7 +35,7 @@ variable "installation_id" {
 }
 
 variable "repositories" {
-  description = "Repositories to attach to the installation, keyed by a stable name you choose (for example { orders = \"orders-service\" }). Each value is a repository name without the owner (orders-service, not acme/orders-service); the owner is the provider's. The key, never the repository name, drives for_each, so a repository created in the same apply can be attached, and renaming a repository is an in-place change of its value (MS-2.6). Additive: repositories attached outside this module are left alone."
+  description = "Repositories to attach to the installation, keyed by a stable name you choose (for example { orders = \"orders-service\" }). Each value is a repository name without the owner (orders-service, not acme/orders-service); the owner is the provider's. The key, never the repository name, drives for_each, so a repository created in the same apply can be attached, and renaming a repository is an in-place change of its value (MS-2.6). Additive by default: repositories attached outside this module are left alone. With authoritative.enabled, this map is the installation's whole repository list."
   type        = map(string)
   nullable    = false
 
@@ -60,4 +60,13 @@ variable "repositories" {
     condition     = length(distinct([for r in values(var.repositories) : lower(r)])) == length(var.repositories)
     error_message = "repositories must not name the same repository twice, in any case (GitHub compares names case-insensitively)."
   }
+}
+
+variable "authoritative" {
+  description = "Opt-in authoritative mode. Off (the default): one additive attachment per repository, and repositories attached elsewhere are left alone. On: one github_app_installation_repositories resource makes repositories the installation's whole list, so every repository attached in the GitHub UI or by another root is removed on the next apply. Use it only where this module call is the installation's single owner. Switching modes in place is a remove-and-add (README)."
+  type = object({
+    enabled = optional(bool, false)
+  })
+  default  = {}
+  nullable = false
 }
