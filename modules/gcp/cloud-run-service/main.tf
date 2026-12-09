@@ -22,6 +22,16 @@ resource "google_cloud_run_v2_service" "this" {
   # itself. An allUsers grant would do the same, but domain-restricted sharing forbids it (ADR-0020).
   invoker_iam_disabled = var.unauthenticated.enabled
 
+  # MS-5.6: enforce the project's Binary Authorization policy, or a named platform policy. The
+  # policy itself lives in the project's root (ADR-0022).
+  dynamic "binary_authorization" {
+    for_each = var.binary_authorization.enabled ? [var.binary_authorization] : []
+    content {
+      use_default = binary_authorization.value.policy == null ? true : null
+      policy      = binary_authorization.value.policy
+    }
+  }
+
   template {
     service_account                  = var.service_account
     execution_environment            = var.execution_environment

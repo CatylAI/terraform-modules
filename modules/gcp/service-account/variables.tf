@@ -63,7 +63,7 @@ variable "description" {
 }
 
 variable "project_roles" {
-  description = "Project roles granted to this service account in project_id, keyed by a stable binding name. Each binding is additive (one IAM member), so the module never removes a grant it did not create. Basic roles are rejected."
+  description = "Project roles granted to this service account in project_id, keyed by a stable binding name. Each binding is additive (one IAM member), so the module never removes a grant it did not create. Basic roles are rejected, and so are project-wide roles that would let this account impersonate, mint keys for or administer other service accounts, or rewrite project IAM: roles/iam.serviceAccountKeyAdmin, roles/iam.serviceAccountTokenCreator, roles/iam.serviceAccountUser, roles/iam.workloadIdentityUser, roles/iam.serviceAccountAdmin, roles/resourcemanager.projectIamAdmin, roles/iam.securityAdmin and roles/iam.roleAdmin. Impersonation is granted per service account, on the target account, through its impersonation input."
   type = map(object({
     role = string
   }))
@@ -79,10 +79,26 @@ variable "project_roles" {
     condition     = alltrue([for b in values(var.project_roles) : !contains(["roles/owner", "roles/editor", "roles/viewer"], b.role)])
     error_message = "project_roles must not grant basic roles (roles/owner, roles/editor, roles/viewer) (module-standard MS-6.3)."
   }
+
+  # Granted on the project, each of these reaches every service account in it (or all of project
+  # IAM), so this account could act as any of them. Impersonation belongs on the one target account.
+  validation {
+    condition = alltrue([for b in values(var.project_roles) : !contains([
+      "roles/iam.serviceAccountKeyAdmin",
+      "roles/iam.serviceAccountTokenCreator",
+      "roles/iam.serviceAccountUser",
+      "roles/iam.workloadIdentityUser",
+      "roles/iam.serviceAccountAdmin",
+      "roles/resourcemanager.projectIamAdmin",
+      "roles/iam.securityAdmin",
+      "roles/iam.roleAdmin",
+    ], b.role)])
+    error_message = "project_roles must not grant project-wide impersonation or IAM administration (roles/iam.serviceAccountKeyAdmin, roles/iam.serviceAccountTokenCreator, roles/iam.serviceAccountUser, roles/iam.workloadIdentityUser, roles/iam.serviceAccountAdmin, roles/resourcemanager.projectIamAdmin, roles/iam.securityAdmin, roles/iam.roleAdmin): on the project they reach every service account in it. Grant impersonation per service account instead, through the target account's impersonation input."
+  }
 }
 
 variable "impersonation" {
-  description = "Principals allowed to act as this service account, keyed by a stable binding name. role must be one of roles/iam.serviceAccountTokenCreator (mint access and ID tokens), roles/iam.serviceAccountOpenIdTokenCreator (ID tokens only), roles/iam.serviceAccountUser (attach the account to a workload) or roles/iam.workloadIdentityUser (Workload Identity Federation or GKE sign-in). Nothing is granted by default, so token creation exists only through an explicit entry. Members are a map keyed by a stable member name (e.g. { ci = \"principalSet://...\" }), so a principal created in the same apply can be granted; each is an additive binding. Public principals are rejected."
+  description = "Principals allowed to act as this service account, keyed by a stable binding name. role must be one of roles/iam.serviceAccountTokenCreator (mint access and ID tokens), roles/iam.serviceAccountOpenIdTokenCreator (ID tokens only), roles/iam.serviceAccountUser (attach the account to a workload) or roles/iam.workloadIdentityUser (Workload Identity Federation or GKE sign-in). Nothing is granted by default, so token creation exists only through an explicit entry. Members are a map keyed by a stable member name (e.g. { ci = \"principalSet://.../attribute.repository_id/<id>\" }), so a principal created in the same apply can be granted; each is an additive binding. Public principals, domain: members and pool-wide principal sets (principalSet://.../workloadIdentityPools/<pool>/*) are rejected: name a single attribute, such as a repository id, instead."
   type = map(object({
     role    = string
     members = map(string)
@@ -103,6 +119,18 @@ variable "impersonation" {
   validation {
     condition     = alltrue([for b in values(var.impersonation) : length(setintersection(values(b.members), ["allUsers", "allAuthenticatedUsers"])) == 0])
     error_message = "impersonation must not name allUsers or allAuthenticatedUsers (module-standard MS-6.4)."
+  }
+
+  # A pool-wide principal set is every identity the pool's provider vouches for (for a GitHub
+  # pool, every repository the provider's condition admits), so it is as broad as a public grant.
+  validation {
+    condition     = alltrue([for b in values(var.impersonation) : alltrue([for m in values(b.members) : !can(regex("^principalSet://.+/workloadIdentityPools/[^/]+/\\*$", m))])])
+    error_message = "impersonation must not name a whole Workload Identity pool (principalSet://.../workloadIdentityPools/<pool>/*); name one attribute instead, e.g. principalSet://.../workloadIdentityPools/<pool>/attribute.repository_id/<id>."
+  }
+
+  validation {
+    condition     = alltrue([for b in values(var.impersonation) : alltrue([for m in values(b.members) : !startswith(m, "domain:")])])
+    error_message = "impersonation must not name a domain: member, which admits every account in the domain; name a group, user or service account instead."
   }
 
   validation {

@@ -22,6 +22,14 @@ module "orders_images" {
 
 Tag images as `${module.orders_images.registry_uri}/<image>:<tag>`.
 
+## Prerequisites
+
+Enable these APIs in the project, in its root (for example through `gcp/project-services`):
+
+- `artifactregistry.googleapis.com`
+- `containerscanning.googleapis.com`, for vulnerability scanning to run. The repository inherits
+  the project's scanning setting by default, so without this API nothing is scanned.
+
 ## Defaults, and how to override them
 
 | Setting | Default | Override (in the root's tfvars) |
@@ -29,9 +37,10 @@ Tag images as `${module.orders_images.registry_uri}/<image>:<tag>`.
 | Format | Docker, standard repository | none. Other formats and remote or virtual repositories are out of scope until a consumer needs them (MS-1.5) |
 | Tags | immutable | `immutable_tags = false` |
 | Untagged images | deleted after 7 days | `cleanup = { untagged_older_than_days = 3 }` |
-| Tagged images | deleted after 180 days | `cleanup = { tagged_older_than_days = 90 }`, or `delete_old_tagged = false` to keep them forever |
+| Tagged images | deleted after 180 days, only when `immutable_tags = false`; with immutable tags they are kept (see Cost shape) | `cleanup = { tagged_older_than_days = 90 }`, or `delete_old_tagged = false` to keep them forever |
 | Newest versions | the 10 newest versions of each image are always kept | `cleanup = { keep_most_recent = 25 }` |
 | Cleanup | on, deleting for real | `cleanup = { dry_run = true }` to report only, `enabled = false` to turn it off |
+| Vulnerability scanning | `INHERITED`: images are scanned on push once the project enables `containerscanning.googleapis.com` | `vulnerability_scanning = { enabled = false }` to opt this repository out (`DISABLED`) |
 | Encryption | Google-managed | `encryption = { kms_key_name = "projects/.../cryptoKeys/..." }`, a key in the repository's location. It cannot change after creation |
 | Access | nobody | `access = { <name> = { role, members } }`. `role` is `roles/artifactregistry.reader` or `roles/artifactregistry.writer`. Basic roles, `allUsers` and `allAuthenticatedUsers` are rejected |
 | Deletion | `deletion_policy = "PREVENT"` | `deletion_protection = { enabled = false }` for scratch environments |
@@ -55,7 +64,13 @@ fails the plan otherwise. `name_override` is for adopting an existing repository
 
 Billed per GB stored per month, plus network egress when images leave the location (pulls from
 another region or the internet). Cleanup bounds storage. A multi-region location costs more per GB
-than a region, and pulls from inside that multi-region are free.
+than a region, and pulls from inside that multi-region are free. Vulnerability scanning is billed
+per image scanned, under Artifact Analysis pricing, once the project enables the API.
+
+With `immutable_tags = true` (the default), the `delete-old-tagged` rule deletes nothing: Artifact
+Registry never deletes a tagged artifact in a repository with immutable tags. Tagged images are kept
+forever in that case, and only untagged images are bounded by cleanup. Tagged storage then grows
+with every release, so set `immutable_tags = false` if the age rule on tagged images must apply.
 
 ## Adopting an existing repository
 
@@ -74,9 +89,9 @@ moved {
 
 | Pillar | Default | Trade-off |
 |---|---|---|
-| Security | Immutable tags, so a deployed tag cannot be repointed; nobody can pull or push until an explicit `access` entry says so; no public access; roles limited to reader and writer | Repository administration needs a direct IAM grant in the root |
+| Security | Immutable tags, so a deployed tag cannot be repointed; vulnerability scanning on push, inherited from the project; nobody can pull or push until an explicit `access` entry says so; no public access; roles limited to reader and writer | Repository administration needs a direct IAM grant in the root; scanning needs the API enabled in the root |
 | Reliability | `deletion_policy = "PREVENT"`; the newest 10 versions of each image are never cleaned up | Teardown takes a tfvars change first |
-| Cost optimization | Untagged images go after 7 days and tagged ones after 180, so storage stays bounded (MS-14.3) | An image older than 180 days and outside the newest 10 is deleted; raise `keep_most_recent` or set `delete_old_tagged = false` for long-lived pins |
+| Cost optimization | Untagged images go after 7 days and, with mutable tags, tagged ones after 180, so storage stays bounded (MS-14.3) | Immutable tags (the default) stop the tagged-image rule, so tagged storage is unbounded; with mutable tags, an image older than 180 days and outside the newest 10 is deleted, so raise `keep_most_recent` or set `delete_old_tagged = false` for long-lived pins. Scanning bills per image |
 | Operational excellence | Id and labels derived from context; `dry_run` previews cleanup | None |
 | Performance | Pulls from inside the location are fastest; choose the location where the images run | A multi-region location trades a little latency for availability |
 | Sustainability | Cleanup removes images nobody can deploy | None |
@@ -117,13 +132,14 @@ moved {
 | name | Logical name of this repository, unique within the component. Kebab-case. The repository id is <prefix>-<name>, where prefix is context.name_prefix or <tenant>-<environment>-<component>; it must come to at most 63 characters. | `string` | n/a | yes |
 | project_id | Project that owns the repository. | `string` | n/a | yes |
 | access | Principals granted pull or push on this repository, keyed by a stable binding name. role is roles/artifactregistry.reader (pull) or roles/artifactregistry.writer (pull and push). Members are a map keyed by a stable member name, so a principal created in the same apply can be granted; each is an additive binding. Nobody is granted anything by default. Public principals are rejected. | ```map(object({ role = string members = map(string) }))``` | `{}` | no |
-| cleanup | Bounded retention (MS-14.3). Untagged images older than untagged_older_than_days are deleted. When delete_old_tagged is true, tagged images older than tagged_older_than_days are deleted, except the keep_most_recent newest versions of each image, which are always kept. delete_old_tagged = false keeps tagged images forever. dry_run = true reports what would be deleted and deletes nothing. enabled = false turns cleanup off. | ```object({ enabled = optional(bool, true) dry_run = optional(bool, false) untagged_older_than_days = optional(number, 7) delete_old_tagged = optional(bool, true) tagged_older_than_days = optional(number, 180) keep_most_recent = optional(number, 10) })``` | `{}` | no |
+| cleanup | Bounded retention (MS-14.3). Untagged images older than untagged_older_than_days are deleted. When delete_old_tagged is true, tagged images older than tagged_older_than_days are deleted, except the keep_most_recent newest versions of each image, which are always kept. delete_old_tagged = false keeps tagged images forever. With immutable_tags = true, Artifact Registry never deletes a tagged image, so the tagged-image rule deletes nothing. dry_run = true reports what would be deleted and deletes nothing. enabled = false turns cleanup off. | ```object({ enabled = optional(bool, true) dry_run = optional(bool, false) untagged_older_than_days = optional(number, 7) delete_old_tagged = optional(bool, true) tagged_older_than_days = optional(number, 180) keep_most_recent = optional(number, 10) })``` | `{}` | no |
 | deletion_protection | When enabled, Terraform refuses to destroy the repository (deletion_policy PREVENT). Destroying a repository deletes every image in it. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
 | description | What the repository holds. Null leaves it unset. | `string` | `null` | no |
 | enabled | Set false to create nothing. Every output is then null. | `bool` | `true` | no |
 | encryption | Customer-managed encryption. Null kms_key_name uses Google-managed keys. The key must be in the repository's location. It cannot change after creation. | ```object({ kms_key_name = optional(string) })``` | `{}` | no |
 | immutable_tags | When true, a pushed tag cannot be moved to a different image, so a deployed tag always means the same bytes. | `bool` | `true` | no |
 | name_override | Verbatim repository id, only for adopting a repository that predates the naming convention (ADR-0013). Leave null for new repositories. | `string` | `null` | no |
+| vulnerability_scanning | Automatic vulnerability scanning of images pushed to this repository. Enabled (INHERITED) by default: the repository follows the project's scanning setting, so images are scanned once the root enables containerscanning.googleapis.com. enabled = false opts this repository out (DISABLED) even when the project scans. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
 
 ## Outputs
 

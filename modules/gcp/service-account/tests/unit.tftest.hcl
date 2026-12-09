@@ -132,7 +132,7 @@ run "complete_configuration" {
     impersonation = {
       github = {
         role    = "roles/iam.workloadIdentityUser"
-        members = { orders-service = "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository/acme/orders-service" }
+        members = { orders-service = "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository_id/123456789" }
       }
       deployer = {
         role    = "roles/iam.serviceAccountUser"
@@ -208,6 +208,76 @@ run "rejects_malformed_project_role" {
   command = plan
   variables { project_roles = { bad = { role = "aiplatform.user" } } }
   expect_failures = [var.project_roles]
+}
+
+run "rejects_project_wide_service_account_key_admin" {
+  command = plan
+  variables { project_roles = { ok = { role = "roles/aiplatform.user" }, wide = { role = "roles/iam.serviceAccountKeyAdmin" } } }
+  expect_failures = [var.project_roles]
+}
+
+run "rejects_project_wide_service_account_token_creator" {
+  command = plan
+  variables { project_roles = { ok = { role = "roles/aiplatform.user" }, wide = { role = "roles/iam.serviceAccountTokenCreator" } } }
+  expect_failures = [var.project_roles]
+}
+
+run "rejects_project_wide_service_account_user" {
+  command = plan
+  variables { project_roles = { ok = { role = "roles/aiplatform.user" }, wide = { role = "roles/iam.serviceAccountUser" } } }
+  expect_failures = [var.project_roles]
+}
+
+run "rejects_project_wide_workload_identity_user" {
+  command = plan
+  variables { project_roles = { ok = { role = "roles/aiplatform.user" }, wide = { role = "roles/iam.workloadIdentityUser" } } }
+  expect_failures = [var.project_roles]
+}
+
+run "rejects_project_wide_service_account_admin" {
+  command = plan
+  variables { project_roles = { ok = { role = "roles/aiplatform.user" }, wide = { role = "roles/iam.serviceAccountAdmin" } } }
+  expect_failures = [var.project_roles]
+}
+
+run "rejects_project_wide_project_iam_admin" {
+  command = plan
+  variables { project_roles = { ok = { role = "roles/aiplatform.user" }, wide = { role = "roles/resourcemanager.projectIamAdmin" } } }
+  expect_failures = [var.project_roles]
+}
+
+run "rejects_project_wide_security_admin" {
+  command = plan
+  variables { project_roles = { ok = { role = "roles/aiplatform.user" }, wide = { role = "roles/iam.securityAdmin" } } }
+  expect_failures = [var.project_roles]
+}
+
+run "rejects_project_wide_role_admin" {
+  command = plan
+  variables { project_roles = { ok = { role = "roles/aiplatform.user" }, wide = { role = "roles/iam.roleAdmin" } } }
+  expect_failures = [var.project_roles]
+}
+
+run "rejects_pool_wide_principal_set" {
+  command = plan
+  variables { impersonation = { ci = { role = "roles/iam.workloadIdentityUser", members = { pool = "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/*" } } } }
+  expect_failures = [var.impersonation]
+}
+
+run "rejects_domain_member" {
+  command = plan
+  variables { impersonation = { staff = { role = "roles/iam.serviceAccountTokenCreator", members = { oncall = "group:oncall@example.com", everyone = "domain:example.com" } } } }
+  expect_failures = [var.impersonation]
+}
+
+run "accepts_single_attribute_principal_set" {
+  command = plan
+  variables { impersonation = { ci = { role = "roles/iam.workloadIdentityUser", members = { repo = "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository_id/123456789" } } } }
+
+  assert {
+    condition     = google_service_account_iam_member.impersonation["ci/repo"].member == "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository_id/123456789"
+    error_message = "a principal set narrowed to one attribute must be accepted."
+  }
 }
 
 run "rejects_basic_role_in_impersonation" {
