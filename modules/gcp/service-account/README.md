@@ -17,20 +17,26 @@ module "orders_api_sa" {
 
   impersonation = {
     github-actions = {
-      role    = "roles/iam.workloadIdentityUser"
-      members = [var.github_principal_set] # from a Workload Identity Federation pool
+      role = "roles/iam.workloadIdentityUser"
+      # One repository, by its numeric id, from a Workload Identity Federation pool.
+      members = { orders-service = "principalSet://iam.googleapis.com/projects/123456789012/locations/global/workloadIdentityPools/github/attribute.repository_id/123456789" }
     }
   }
 }
 ```
+
+Name a GitHub repository by `attribute.repository_id`, not `attribute.repository/<owner>/<repo>`.
+The numeric id survives a rename, and a repository deleted and re-created under the same name gets a
+new id, so its namesake cannot inherit the grant. The pool's provider must map
+`attribute.repository_id = assertion.repository_id`.
 
 ## Defaults, and how to override them
 
 | Setting | Default | Override (in the root's tfvars) |
 |---|---|---|
 | Keys | never created | none (invariant, MS-6.1). Sign in through impersonation or Workload Identity Federation |
-| Project roles | none | `project_roles = { <name> = { role = "roles/..." } }`, granted to this account in `project_id`. Basic roles (`roles/owner`, `roles/editor`, `roles/viewer`) are rejected |
-| Impersonation | nobody | `impersonation = { <name> = { role, members } }`. `role` is one of `roles/iam.serviceAccountTokenCreator`, `roles/iam.serviceAccountOpenIdTokenCreator`, `roles/iam.serviceAccountUser` or `roles/iam.workloadIdentityUser`. `allUsers` and `allAuthenticatedUsers` are rejected |
+| Project roles | none | `project_roles = { <name> = { role = "roles/..." } }`, granted to this account in `project_id`. Basic roles (`roles/owner`, `roles/editor`, `roles/viewer`) are rejected, and so are project-wide impersonation and IAM administration roles (below) |
+| Impersonation | nobody | `impersonation = { <name> = { role, members } }`. `role` is one of `roles/iam.serviceAccountTokenCreator`, `roles/iam.serviceAccountOpenIdTokenCreator`, `roles/iam.serviceAccountUser` or `roles/iam.workloadIdentityUser`. `allUsers`, `allAuthenticatedUsers`, `domain:` members and pool-wide principal sets (`principalSet://.../workloadIdentityPools/<pool>/*`) are rejected |
 | Token creation | not granted | only through an explicit `impersonation` entry with `roles/iam.serviceAccountTokenCreator` |
 | Deletion | `deletion_policy = "PREVENT"` | `deletion_protection = { enabled = false }` for scratch environments |
 | Display name, description | unset | `display_name` (up to 100 characters), `description` (up to 256) |
@@ -38,6 +44,22 @@ module "orders_api_sa" {
 Every binding is additive: one IAM member per grant, never an authoritative policy or binding. The
 module adds what it is given and never removes a grant it did not create, so it is safe beside
 grants made by other roots or by hand.
+
+`project_roles` rejects these roles, because granted on the project they reach every service
+account in it, or all of the project's IAM, so the account could act as any identity there:
+
+- `roles/iam.serviceAccountKeyAdmin`
+- `roles/iam.serviceAccountTokenCreator`
+- `roles/iam.serviceAccountUser`
+- `roles/iam.workloadIdentityUser`
+- `roles/iam.serviceAccountAdmin`
+- `roles/resourcemanager.projectIamAdmin`
+- `roles/iam.securityAdmin`
+- `roles/iam.roleAdmin`
+
+Impersonation is granted per service account instead: list the caller in the target account's
+`impersonation` input. A deployment that truly needs one of these roles project-wide grants it in
+the root, where review sees it.
 
 `role` in `impersonation` has no default. An entry names the right it grants, so a token creator
 is always visible in the root's tfvars.
@@ -83,7 +105,7 @@ makes is additive. Bring a grant under the module by adding it to `project_roles
 
 | Pillar | Default | Trade-off |
 |---|---|---|
-| Security | No keys, ever; no basic roles; no public principals; nobody can impersonate the account and nobody can mint tokens for it until an explicit `impersonation` entry says so; impersonation roles limited to four | A role outside the four impersonation roles needs a direct IAM grant in the root |
+| Security | No keys, ever; no basic roles; no project-wide impersonation or IAM administration roles; no public principals, `domain:` members or pool-wide principal sets; nobody can impersonate the account and nobody can mint tokens for it until an explicit `impersonation` entry says so; impersonation roles limited to four | A role outside the four impersonation roles, or a rejected project-wide role, needs a direct IAM grant in the root |
 | Reliability | `deletion_policy = "PREVENT"`, so a plan cannot delete an identity that other grants name; additive bindings cannot revoke grants made elsewhere | Teardown takes a tfvars change first. Additive bindings also mean a grant removed by hand elsewhere is not restored by this module |
 | Cost optimization | Nothing billed | None |
 | Operational excellence | Account id derived from context; one input shape across modules; a precondition explains an over-long id at plan time | No labels exist to filter on, so ownership is read from the id prefix |
@@ -129,9 +151,9 @@ makes is additive. Bring a grant under the module by adding it to `project_roles
 | description | What the account is for. Null leaves it unset. At most 256 characters. | `string` | `null` | no |
 | display_name | Human-readable name shown in the console. Null leaves it unset. At most 100 characters. | `string` | `null` | no |
 | enabled | Set false to create nothing. Every output is then null. | `bool` | `true` | no |
-| impersonation | Principals allowed to act as this service account, keyed by a stable binding name. role must be one of roles/iam.serviceAccountTokenCreator (mint access and ID tokens), roles/iam.serviceAccountOpenIdTokenCreator (ID tokens only), roles/iam.serviceAccountUser (attach the account to a workload) or roles/iam.workloadIdentityUser (Workload Identity Federation or GKE sign-in). Nothing is granted by default, so token creation exists only through an explicit entry. Members are a map keyed by a stable member name (e.g. { ci = "principalSet://..." }), so a principal created in the same apply can be granted; each is an additive binding. Public principals are rejected. | ```map(object({ role = string members = map(string) }))``` | `{}` | no |
+| impersonation | Principals allowed to act as this service account, keyed by a stable binding name. role must be one of roles/iam.serviceAccountTokenCreator (mint access and ID tokens), roles/iam.serviceAccountOpenIdTokenCreator (ID tokens only), roles/iam.serviceAccountUser (attach the account to a workload) or roles/iam.workloadIdentityUser (Workload Identity Federation or GKE sign-in). Nothing is granted by default, so token creation exists only through an explicit entry. Members are a map keyed by a stable member name (e.g. { ci = "principalSet://.../attribute.repository_id/<id>" }), so a principal created in the same apply can be granted; each is an additive binding. Public principals, domain: members and pool-wide principal sets (principalSet://.../workloadIdentityPools/<pool>/*) are rejected: name a single attribute, such as a repository id, instead. | ```map(object({ role = string members = map(string) }))``` | `{}` | no |
 | name_override | Verbatim account id, only for adopting a service account that predates the naming convention (ADR-0013). Leave null for new accounts. It must still be 6-30 characters. | `string` | `null` | no |
-| project_roles | Project roles granted to this service account in project_id, keyed by a stable binding name. Each binding is additive (one IAM member), so the module never removes a grant it did not create. Basic roles are rejected. | ```map(object({ role = string }))``` | `{}` | no |
+| project_roles | Project roles granted to this service account in project_id, keyed by a stable binding name. Each binding is additive (one IAM member), so the module never removes a grant it did not create. Basic roles are rejected, and so are project-wide roles that would let this account impersonate, mint keys for or administer other service accounts, or rewrite project IAM: roles/iam.serviceAccountKeyAdmin, roles/iam.serviceAccountTokenCreator, roles/iam.serviceAccountUser, roles/iam.workloadIdentityUser, roles/iam.serviceAccountAdmin, roles/resourcemanager.projectIamAdmin, roles/iam.securityAdmin and roles/iam.roleAdmin. Impersonation is granted per service account, on the target account, through its impersonation input. | ```map(object({ role = string }))``` | `{}` | no |
 
 ## Outputs
 
