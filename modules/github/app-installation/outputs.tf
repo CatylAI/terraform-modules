@@ -1,4 +1,4 @@
 output "repositories" {
-  description = "Names of the repositories this module attaches to the installation. Repositories attached outside this module are not listed. Null when the module is disabled."
-  value       = var.enabled ? toset([for r in github_app_installation_repository.this : r.repository]) : null
+  description = "Repositories this module attaches to the installation, keyed as in var.repositories, each value the repository name. Repositories attached outside this module are not listed. Null when the module is disabled."
+  value       = var.enabled ? { for k, r in github_app_installation_repository.this : k => r.repository } : null
 }

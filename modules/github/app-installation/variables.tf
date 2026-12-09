@@ -35,8 +35,8 @@ variable "installation_id" {
 }
 
 variable "repositories" {
-  description = "Names of the repositories to attach to the installation, without the owner (orders-service, not acme/orders-service). The owner is the provider's. Each name is a stable for_each key, so adding or removing one never touches the others. Additive: repositories attached outside this module are left alone."
-  type        = set(string)
+  description = "Repositories to attach to the installation, keyed by a stable name you choose (for example { orders = \"orders-service\" }). Each value is a repository name without the owner (orders-service, not acme/orders-service); the owner is the provider's. The key, never the repository name, drives for_each, so a repository created in the same apply can be attached, and renaming a repository is an in-place change of its value (MS-2.6). Additive: repositories attached outside this module are left alone."
+  type        = map(string)
   nullable    = false
 
   validation {
@@ -45,12 +45,19 @@ variable "repositories" {
   }
 
   validation {
-    condition     = alltrue([for r in var.repositories : can(regex("^[A-Za-z0-9._-]{1,100}$", r)) && !contains([".", ".."], r)])
-    error_message = "repositories must be repository names without the owner: 1-100 letters, digits, '.', '_' or '-', and not '.' or '..'."
+    condition     = alltrue([for k in keys(var.repositories) : length(trimspace(k)) > 0 && trimspace(k) == k])
+    error_message = "repositories keys are the stable names you choose and must be non-empty with no leading or trailing whitespace."
+  }
+
+  # Values may be unknown at plan time (a repository created in the same apply); each check below
+  # then waits for the value rather than failing the plan.
+  validation {
+    condition     = alltrue([for r in values(var.repositories) : can(regex("^[A-Za-z0-9._-]{1,100}$", r)) && !contains([".", ".."], r)])
+    error_message = "repositories values must be repository names without the owner: 1-100 letters, digits, '.', '_' or '-', and not '.' or '..'."
   }
 
   validation {
-    condition     = length(distinct([for r in var.repositories : lower(r)])) == length(var.repositories)
-    error_message = "repositories must not list the same repository twice in different case (GitHub compares names case-insensitively)."
+    condition     = length(distinct([for r in values(var.repositories) : lower(r)])) == length(var.repositories)
+    error_message = "repositories must not name the same repository twice, in any case (GitHub compares names case-insensitively)."
   }
 }

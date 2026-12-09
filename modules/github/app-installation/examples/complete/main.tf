@@ -15,6 +15,11 @@ module "app_installation" {
   enabled         = var.release_app_installation_id != null
   installation_id = var.release_app_installation_id
 
-  # Names verbatim, without the owner. Names that are not kebab-case are accepted.
-  repositories = ["orders-service", "billing-api", ".github"]
+  # Keyed by stable names you choose; values are repository names verbatim, without the owner.
+  # Names that are not kebab-case are accepted.
+  repositories = {
+    orders  = "orders-service"
+    billing = "billing-api"
+    profile = ".github"
+  }
 }

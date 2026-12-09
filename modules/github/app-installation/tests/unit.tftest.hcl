@@ -10,7 +10,7 @@ variables {
   }
   name            = "release-app"
   installation_id = 12345678
-  repositories    = ["orders-service", "billing-api"]
+  repositories    = { orders = "orders-service", billing = "billing-api" }
 }
 
 run "secure_defaults" {
@@ -18,20 +18,20 @@ run "secure_defaults" {
 
   assert {
     condition = alltrue([
-      for k, r in github_app_installation_repository.this : r.installation_id == "12345678" && r.repository == k
+      for k, r in github_app_installation_repository.this : r.installation_id == "12345678" && r.repository == var.repositories[k]
     ])
-    error_message = "every attachment must carry the installation id as given and the repository named by its key."
+    error_message = "every attachment must carry the installation id as given and the repository its key names in var.repositories."
   }
   assert {
-    condition     = keys(github_app_installation_repository.this) == ["billing-api", "orders-service"]
-    error_message = "attachments must be keyed by repository name, never by list index (MS-2.6)."
+    condition     = keys(github_app_installation_repository.this) == ["billing", "orders"]
+    error_message = "attachments must be keyed by the caller's names, never by repository name or list index (MS-2.6)."
   }
 }
 
 run "one_attachment_per_repository" {
   command = plan
   variables {
-    repositories = ["orders-service", "billing-api", "storefront"]
+    repositories = { orders = "orders-service", billing = "billing-api", storefront = "storefront" }
   }
 
   assert {
@@ -56,7 +56,7 @@ run "repository_names_are_verbatim_and_unlabelled" {
       name_prefix = "should-not-apply"
     }
     # GitHub names need not be kebab-case; neither the prefix nor name may change them (ADR-0016).
-    repositories = [".github", "Legacy_Service.v2"]
+    repositories = { profile = ".github", legacy = "Legacy_Service.v2" }
   }
 
   assert {
@@ -87,7 +87,7 @@ run "disabled_accepts_null_installation_id" {
     # A root drives both from one optional variable: no installation id, no attachments.
     enabled         = false
     installation_id = null
-    repositories    = []
+    repositories    = {}
   }
 
   assert {
@@ -100,8 +100,8 @@ run "outputs_after_apply" {
   command = apply
 
   assert {
-    condition     = output.repositories == toset(["orders-service", "billing-api"])
-    error_message = "repositories must export the attached repository names."
+    condition     = output.repositories == { orders = "orders-service", billing = "billing-api" }
+    error_message = "repositories must export the attached repository names, keyed as given."
   }
 }
 
@@ -140,7 +140,7 @@ run "rejects_null_installation_id_while_enabled" {
 run "rejects_empty_repositories" {
   command = plan
   variables {
-    repositories = []
+    repositories = {}
   }
   expect_failures = [var.repositories]
 }
@@ -148,7 +148,7 @@ run "rejects_empty_repositories" {
 run "rejects_owner_qualified_repository" {
   command = plan
   variables {
-    repositories = ["acme/orders-service"]
+    repositories = { orders = "acme/orders-service" }
   }
   expect_failures = [var.repositories]
 }
@@ -156,7 +156,7 @@ run "rejects_owner_qualified_repository" {
 run "rejects_repository_with_space" {
   command = plan
   variables {
-    repositories = ["orders service"]
+    repositories = { orders = "orders service" }
   }
   expect_failures = [var.repositories]
 }
@@ -164,7 +164,7 @@ run "rejects_repository_with_space" {
 run "rejects_dot_repository" {
   command = plan
   variables {
-    repositories = [".."]
+    repositories = { up = ".." }
   }
   expect_failures = [var.repositories]
 }
@@ -172,7 +172,7 @@ run "rejects_dot_repository" {
 run "rejects_repository_name_too_long" {
   command = plan
   variables {
-    repositories = ["a${join("", [for i in range(100) : "b"])}"]
+    repositories = { long = "a${join("", [for i in range(100) : "b"])}" }
   }
   expect_failures = [var.repositories]
 }
@@ -180,7 +180,44 @@ run "rejects_repository_name_too_long" {
 run "rejects_case_insensitive_duplicates" {
   command = plan
   variables {
-    repositories = ["Orders-Service", "orders-service"]
+    repositories = { upper = "Orders-Service", lower = "orders-service" }
+  }
+  expect_failures = [var.repositories]
+}
+
+run "renaming_a_repository_keeps_its_key" {
+  command = plan
+  variables {
+    # The key is the stable handle: pointing it at a renamed repository changes only the value.
+    repositories = { orders = "orders-api", billing = "billing-api" }
+  }
+
+  assert {
+    condition     = keys(github_app_installation_repository.this) == ["billing", "orders"] && github_app_installation_repository.this["orders"].repository == "orders-api"
+    error_message = "a new value under an existing key must stay at that key's address."
+  }
+}
+
+run "rejects_blank_key" {
+  command = plan
+  variables {
+    repositories = { "" = "orders-service" }
+  }
+  expect_failures = [var.repositories]
+}
+
+run "rejects_key_with_surrounding_whitespace" {
+  command = plan
+  variables {
+    repositories = { " orders" = "orders-service" }
+  }
+  expect_failures = [var.repositories]
+}
+
+run "rejects_same_repository_under_two_keys" {
+  command = plan
+  variables {
+    repositories = { orders = "orders-service", orders-again = "orders-service" }
   }
   expect_failures = [var.repositories]
 }

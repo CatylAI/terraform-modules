@@ -11,5 +11,5 @@ module "app_installation" {
   }
   name            = "release-app"
   installation_id = 12345678
-  repositories    = ["orders-service"]
+  repositories    = { orders = "orders-service" }
 }
