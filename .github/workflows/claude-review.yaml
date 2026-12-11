@@ -40,7 +40,7 @@ jobs:
           fetch-depth: 1
 
       # At least two weeks old when chosen, like the tool pins. Dependabot bumps it.
-      - uses: anthropics/claude-code-action@c84e279f859e2591391e95bd309286eb111c345f # v1.0.284
+      - uses: anthropics/claude-code-action@4411a9e9b0283becf4b924f7bce360fd7756c78c # v1.0.290
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
           # Lets the review run on pushes the agent makes to its own branches.
