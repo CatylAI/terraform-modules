@@ -1,7 +1,7 @@
 # One root, every environment. Differences live in envs/<env>.tfvars, never in this file
 # (ADR-0003). Replace this example with the component's own module calls.
 module "uploads" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v0.2.1"
 
   context    = local.context
   name       = "uploads"
