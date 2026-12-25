@@ -35,7 +35,8 @@
 | [0017](0017-agent-review-workflow.md) | Same-repository pull requests get an advisory agent review from an inline workflow | Accepted |
 | [0018](0018-registry-mirrors.md) | Released modules are published to read-only registry mirrors | Accepted |
 | [0019](0019-pipeline-owns-cloud-run-image.md) | The deploy pipeline owns the Cloud Run image; the module seeds it and then ignores it | Accepted |
-| [0020](0020-unauthenticated-via-invoker-iam-disabled.md) | Unauthenticated Cloud Run turns the invoker check off instead of granting allUsers | Accepted |
+| [0020](0020-unauthenticated-via-invoker-iam-disabled.md) | Unauthenticated Cloud Run turns the invoker check off instead of granting allUsers | Accepted, amended by ADR-0025 |
 | [0021](0021-two-zones-by-default.md) | Redundancy across zones is a safety default; a second region is capacity | Accepted |
 | [0022](0022-binary-authorization-by-default.md) | Compute modules enforce the project's Binary Authorization policy by default | Accepted |
 | [0023](0023-github-security-defaults.md) | GitHub modules default to the strict values; bypasses are MS-5.3 openings | Accepted |
+| [0025](0025-unauthenticated-on-internal-only-ingress.md) | The invoker check can also be off behind internal-only ingress | Accepted |

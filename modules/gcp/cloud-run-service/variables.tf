@@ -83,6 +83,20 @@ variable "port" {
   }
 }
 
+variable "command" {
+  description = "Entrypoint, replacing the image's ENTRYPOINT. Empty: the image's own."
+  type        = list(string)
+  default     = []
+  nullable    = false
+}
+
+variable "args" {
+  description = "Arguments to the entrypoint, replacing the image's CMD. Empty: the image's own. Never put secret values here: use secret_env or secret_files."
+  type        = list(string)
+  default     = []
+  nullable    = false
+}
+
 variable "resources" {
   description = "Per-instance CPU and memory limits. cpu_idle true bills CPU only while a request is in flight; startup_cpu_boost adds CPU while an instance starts."
   type = object({
@@ -143,6 +157,33 @@ variable "secret_env" {
   }
 }
 
+variable "secret_files" {
+  description = "Files mounted read-only, each from a Secret Manager reference, keyed by a volume name: secret as in secret_env, directory the absolute path to mount at, file the file's name in it. This is also how Cloud Run mounts a config file that isn't secret. The mount hides whatever the image has at directory. A program that reads its file only at start keeps the old content until a new revision rolls out, even with version latest."
+  type = map(object({
+    secret    = string
+    version   = optional(string, "latest")
+    directory = string
+    file      = string
+  }))
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = alltrue([for k, v in var.secret_files : can(regex("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$", k)) && (v.version == "latest" || can(regex("^[0-9]+$", v.version)))])
+    error_message = "secret_files keys must be volume names (lowercase letters, digits and hyphens), and version latest or a version number."
+  }
+
+  validation {
+    condition     = alltrue([for v in values(var.secret_files) : can(regex("^(/[A-Za-z0-9._-]+)+$", v.directory)) && can(regex("^[A-Za-z0-9._-]+$", v.file))])
+    error_message = "secret_files directory must be an absolute path other than /, without a trailing slash, and file a plain file name."
+  }
+
+  validation {
+    condition     = length(distinct([for v in values(var.secret_files) : v.directory])) == length(var.secret_files)
+    error_message = "secret_files entries must each use their own directory: Cloud Run mounts one volume per path."
+  }
+}
+
 variable "probes" {
   description = "Health checks. Startup waits for path_deep (dependencies reachable) before the instance takes traffic; liveness polls path and restarts an instance that stops answering. Both are on by default (12-factor IX); timings are per probe."
   type = object({
@@ -200,15 +241,21 @@ variable "execution_environment" {
 }
 
 variable "ingress" {
-  description = "Where requests may come from. Default: internal traffic and Google Cloud load balancers only. public opens the service to the internet: an MS-5.3 opening, so enabled = true requires a justification of at least 20 characters."
+  description = "Where requests may come from. Default: internal traffic and Google Cloud load balancers only. internal_only drops the load balancers too, for a service only the project's own workloads call. public opens the service to the internet: an MS-5.3 opening, so enabled = true requires a justification of at least 20 characters."
   type = object({
     public = optional(object({
       enabled       = optional(bool, false)
       justification = optional(string)
     }), {})
+    internal_only = optional(bool, false)
   })
   default  = {}
   nullable = false
+
+  validation {
+    condition     = !(var.ingress.public.enabled && var.ingress.internal_only)
+    error_message = "ingress.public and ingress.internal_only contradict each other; set one."
+  }
 
   validation {
     condition     = !var.ingress.public.enabled || try(length(trimspace(var.ingress.public.justification)), 0) >= 20
@@ -229,7 +276,7 @@ variable "invokers" {
 }
 
 variable "unauthenticated" {
-  description = "Let anyone invoke the service without an identity token, for a public endpoint that authenticates requests itself (a webhook that verifies a signature, a site backend called from the browser). Turns the service's invoker IAM check off (invoker_iam_disabled) rather than granting allUsers, which domain-restricted sharing forbids (ADR-0020). An MS-5.3 opening: enabled = true requires a justification of at least 20 characters, and only makes sense with ingress.public."
+  description = "Let anyone invoke the service without an identity token, for a service that authenticates requests itself (a webhook that verifies a signature, a site backend called from the browser, an internal gateway with its own keys). Turns the service's invoker IAM check off (invoker_iam_disabled) rather than granting allUsers, which domain-restricted sharing forbids (ADR-0020). An MS-5.3 opening: enabled = true requires a justification of at least 20 characters, and needs ingress.public or ingress.internal_only (ADR-0025)."
   type = object({
     enabled       = optional(bool, false)
     justification = optional(string)
@@ -240,6 +287,27 @@ variable "unauthenticated" {
   validation {
     condition     = !var.unauthenticated.enabled || try(length(trimspace(var.unauthenticated.justification)), 0) >= 20
     error_message = "unauthenticated.enabled = true needs a justification of at least 20 characters (module-standard MS-5.3)."
+  }
+}
+
+variable "session_affinity" {
+  description = "Send a client's requests to the same instance while it lives. Best effort: an instance can still go away, so keep durable state elsewhere."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "sandboxes" {
+  description = "Let the container launch Cloud Run sandboxes: isolated environments inside the instance for running untrusted code. A Google Preview feature, so enabling it sets the service's launch stage to BETA. Sandboxes share the instance's CPU and memory: size resources for the service plus every sandbox running at once, and lower scaling.concurrency to match. Needs the gen2 execution environment."
+  type = object({
+    enabled = optional(bool, false)
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = !var.sandboxes.enabled || var.execution_environment == "EXECUTION_ENVIRONMENT_GEN2"
+    error_message = "sandboxes.enabled needs execution_environment EXECUTION_ENVIRONMENT_GEN2."
   }
 }
 
