@@ -12,12 +12,24 @@
       "component": "gcp-artifact-registry-repo",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/cloud-run-job": {
+      "component": "gcp-cloud-run-job",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/cloud-run-service": {
       "component": "gcp-cloud-run-service",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/cloud-sql-postgres": {
+      "component": "gcp-cloud-sql-postgres",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/gcs-bucket": {
       "component": "gcp-gcs-bucket",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/gcp/monitoring": {
+      "component": "gcp-monitoring",
       "changelog-path": "CHANGELOG.md"
     },
     "modules/gcp/project-services": {
@@ -26,6 +38,10 @@
     },
     "modules/gcp/pubsub-topic": {
       "component": "gcp-pubsub-topic",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/gcp/secret": {
+      "component": "gcp-secret",
       "changelog-path": "CHANGELOG.md"
     },
     "modules/gcp/service-account": {

@@ -92,6 +92,95 @@ run "container_defaults" {
   }
 }
 
+run "optional_features_off_by_default" {
+  command = plan
+
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].template[0].containers[0].command == null && google_cloud_run_v2_service.this[0].template[0].containers[0].args == null
+    error_message = "the image's own entrypoint and arguments must be used by default."
+  }
+  assert {
+    condition     = length(google_cloud_run_v2_service.this[0].template[0].volumes) == 0 && length(google_cloud_run_v2_service.this[0].template[0].containers[0].volume_mounts) == 0
+    error_message = "nothing is mounted by default."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].template[0].session_affinity == false
+    error_message = "session affinity is off by default."
+  }
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].template[0].containers[0].sandbox_launcher == null
+    error_message = "the container must not be able to launch sandboxes by default."
+  }
+}
+
+run "command_and_args" {
+  command = plan
+  variables {
+    command = ["python3"]
+    args    = ["-m", "orders", "--port", "8080"]
+  }
+
+  assert {
+    condition     = join(" ", concat(google_cloud_run_v2_service.this[0].template[0].containers[0].command, google_cloud_run_v2_service.this[0].template[0].containers[0].args)) == "python3 -m orders --port 8080"
+    error_message = "command and args must be passed through in order."
+  }
+}
+
+run "secret_files" {
+  command = plan
+  variables {
+    secret_files = {
+      config = { secret = "acme-uat-orders-gateway-config", directory = "/etc/gateway", file = "config.yaml" }
+      ca     = { secret = "acme-uat-orders-ca", version = "3", directory = "/etc/ca", file = "ca.pem" }
+    }
+  }
+
+  assert {
+    condition     = tomap({ for m in google_cloud_run_v2_service.this[0].template[0].containers[0].volume_mounts : m.name => m.mount_path }) == tomap({ config = "/etc/gateway", ca = "/etc/ca" })
+    error_message = "each secret file must be mounted at its directory."
+  }
+  assert {
+    condition = tomap({ for v in google_cloud_run_v2_service.this[0].template[0].volumes : v.name => "${v.secret[0].secret}/${one(v.secret[0].items).version}/${one(v.secret[0].items).path}" }) == tomap({
+      config = "acme-uat-orders-gateway-config/latest/config.yaml"
+      ca     = "acme-uat-orders-ca/3/ca.pem"
+    })
+    error_message = "each volume must hold its one file, at the latest version by default."
+  }
+}
+
+run "session_affinity" {
+  command = plan
+  variables { session_affinity = true }
+
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].template[0].session_affinity == true
+    error_message = "session_affinity must be passed through."
+  }
+}
+
+run "sandboxes" {
+  command = plan
+  variables { sandboxes = { enabled = true } }
+
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].template[0].containers[0].sandbox_launcher == true && google_cloud_run_v2_service.this[0].launch_stage == "BETA" && google_cloud_run_v2_service.this[0].template[0].execution_environment == "EXECUTION_ENVIRONMENT_GEN2"
+    error_message = "sandboxes need the launcher, the BETA launch stage and gen2."
+  }
+}
+
+run "internal_only_self_authenticating" {
+  command = plan
+  variables {
+    ingress         = { internal_only = true }
+    unauthenticated = { enabled = true, justification = "The gateway checks its own virtual key on every request." }
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_service.this[0].ingress == "INGRESS_TRAFFIC_INTERNAL_ONLY" && google_cloud_run_v2_service.this[0].invoker_iam_disabled == true
+    error_message = "an internal-only service may authenticate requests itself (ADR-0025)."
+  }
+}
+
 run "adopted_service_shape" {
   command = plan
   variables {
@@ -324,6 +413,39 @@ run "rejects_unauthenticated_behind_internal_ingress" {
   command = plan
   variables { unauthenticated = { enabled = true, justification = "GitHub cannot send an identity token; the service verifies signatures." } }
   expect_failures = [google_cloud_run_v2_service.this[0]]
+}
+
+run "rejects_public_and_internal_only" {
+  command = plan
+  variables { ingress = { internal_only = true, public = { enabled = true, justification = "GitHub webhooks reach the service from the internet." } } }
+  expect_failures = [var.ingress]
+}
+
+run "rejects_sandboxes_on_gen1" {
+  command = plan
+  variables {
+    execution_environment = "EXECUTION_ENVIRONMENT_GEN1"
+    sandboxes             = { enabled = true }
+  }
+  expect_failures = [var.sandboxes]
+}
+
+run "rejects_invalid_secret_file_version" {
+  command = plan
+  variables { secret_files = { a = { secret = "s", version = "newest", directory = "/etc/a", file = "a" } } }
+  expect_failures = [var.secret_files]
+}
+
+run "rejects_secret_file_at_root" {
+  command = plan
+  variables { secret_files = { a = { secret = "s", directory = "/", file = "a" } } }
+  expect_failures = [var.secret_files]
+}
+
+run "rejects_two_secret_files_in_one_directory" {
+  command = plan
+  variables { secret_files = { a = { secret = "s", directory = "/etc/a", file = "a" }, b = { secret = "s", directory = "/etc/a", file = "a" } } }
+  expect_failures = [var.secret_files]
 }
 
 run "rejects_all_users_invoker" {

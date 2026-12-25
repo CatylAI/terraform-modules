@@ -7,6 +7,13 @@ module "context" {
   name_override = var.name_override
 }
 
+locals {
+  ingress = (
+    var.ingress.public.enabled ? "INGRESS_TRAFFIC_ALL" :
+    var.ingress.internal_only ? "INGRESS_TRAFFIC_INTERNAL_ONLY" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  )
+}
+
 resource "google_cloud_run_v2_service" "this" {
   count = var.enabled ? 1 : 0
 
@@ -14,12 +21,13 @@ resource "google_cloud_run_v2_service" "this" {
   name                = module.context.name
   location            = var.region
   labels              = module.context.labels
-  ingress             = var.ingress.public.enabled ? "INGRESS_TRAFFIC_ALL" : "INGRESS_TRAFFIC_INTERNAL_LOAD_BALANCER"
+  ingress             = local.ingress
   deletion_protection = var.deletion_protection.enabled
+  launch_stage        = var.sandboxes.enabled ? "BETA" : null # sandboxes are a Preview feature
   custom_audiences    = length(var.custom_audiences) > 0 ? var.custom_audiences : null
 
   # MS-5.3 opening: the service skips the run.invoker check and must authenticate every request
-  # itself. An allUsers grant would do the same, but domain-restricted sharing forbids it (ADR-0020).
+  # itself. An allUsers grant would do the same, but domain-restricted sharing forbids it (ADR-0020, ADR-0025).
   invoker_iam_disabled = var.unauthenticated.enabled
 
   # MS-5.6: enforce the project's Binary Authorization policy, or a named platform policy. The
@@ -39,6 +47,7 @@ resource "google_cloud_run_v2_service" "this" {
     max_instance_request_concurrency = var.scaling.concurrency
     encryption_key                   = var.encryption.kms_key_name
     labels                           = module.context.labels
+    session_affinity                 = var.session_affinity
 
     scaling {
       min_instance_count = var.scaling.min_instances
@@ -57,7 +66,10 @@ resource "google_cloud_run_v2_service" "this" {
     }
 
     containers {
-      image = var.image
+      image            = var.image
+      command          = length(var.command) > 0 ? var.command : null
+      args             = length(var.args) > 0 ? var.args : null
+      sandbox_launcher = var.sandboxes.enabled ? true : null
 
       ports {
         container_port = var.port
@@ -93,6 +105,14 @@ resource "google_cloud_run_v2_service" "this" {
         }
       }
 
+      dynamic "volume_mounts" {
+        for_each = var.secret_files
+        content {
+          name       = volume_mounts.key
+          mount_path = volume_mounts.value.directory
+        }
+      }
+
       # Startup waits for dependencies; liveness only checks that the process answers.
       startup_probe {
         period_seconds    = var.probes.startup.period_seconds
@@ -117,6 +137,21 @@ resource "google_cloud_run_v2_service" "this" {
         }
       }
     }
+
+    # Each secret file is its own read-only volume, holding only that file.
+    dynamic "volumes" {
+      for_each = var.secret_files
+      content {
+        name = volumes.key
+        secret {
+          secret = volumes.value.secret
+          items {
+            path    = volumes.value.file
+            version = volumes.value.version
+          }
+        }
+      }
+    }
   }
 
   lifecycle {
@@ -129,8 +164,8 @@ resource "google_cloud_run_v2_service" "this" {
       error_message = "The service name must be at most 49 characters of lowercase letters, digits and hyphens, starting with a letter and not ending with a hyphen. Shorten name or context.component, or set a shorter context.name_prefix. When adopting an existing service, set name_override to its name (ADR-0013)."
     }
     precondition {
-      condition     = !var.unauthenticated.enabled || var.ingress.public.enabled
-      error_message = "unauthenticated.enabled needs ingress.public.enabled: an unauthenticated service behind internal ingress is unreachable to the callers it is meant for."
+      condition     = !var.unauthenticated.enabled || var.ingress.public.enabled || var.ingress.internal_only
+      error_message = "unauthenticated.enabled needs ingress.public.enabled or ingress.internal_only (ADR-0025): behind the default ingress a load balancer could expose the service to the internet without either setting saying so."
     }
   }
 }
