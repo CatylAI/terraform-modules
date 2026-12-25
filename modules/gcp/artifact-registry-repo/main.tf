@@ -44,9 +44,13 @@ locals {
       for member_key, member in binding.members : { key = "${key}/${member_key}", role = binding.role, member = member }
     ]
   ]) : pair.key => { role = pair.role, member = pair.member } } : {}
+
+  # The name each public registry goes by in the API.
+  remote_presets = { docker-hub = "DOCKER_HUB" }
 }
 
-# Container images only: one Docker-format standard repository.
+# Container images only: one Docker-format repository, standard or (remote.enabled) a pull-through
+# cache of one upstream registry.
 resource "google_artifact_registry_repository" "this" {
   count = var.enabled ? 1 : 0
 
@@ -55,14 +59,46 @@ resource "google_artifact_registry_repository" "this" {
   repository_id          = module.context.name
   description            = var.description
   format                 = "DOCKER"
-  mode                   = "STANDARD_REPOSITORY"
+  mode                   = var.remote.enabled ? "REMOTE_REPOSITORY" : "STANDARD_REPOSITORY"
   labels                 = module.context.labels
   kms_key_name           = var.encryption.kms_key_name
   cleanup_policy_dry_run = var.cleanup.dry_run
   deletion_policy        = var.deletion_protection.enabled ? "PREVENT" : "DELETE"
 
-  docker_config {
-    immutable_tags = var.immutable_tags
+  # Tag immutability is a push setting; nobody pushes to a cache, and its tags follow the upstream.
+  dynamic "docker_config" {
+    for_each = var.remote.enabled ? [] : [var.immutable_tags]
+    content {
+      immutable_tags = docker_config.value
+    }
+  }
+
+  dynamic "remote_repository_config" {
+    for_each = var.remote.enabled ? [var.remote] : []
+    content {
+      description = "Pull-through cache of ${coalesce(remote_repository_config.value.uri, remote_repository_config.value.preset)}"
+
+      docker_repository {
+        public_repository = remote_repository_config.value.uri == null ? local.remote_presets[remote_repository_config.value.preset] : null
+
+        dynamic "custom_repository" {
+          for_each = remote_repository_config.value.uri == null ? [] : [remote_repository_config.value.uri]
+          content {
+            uri = custom_repository.value
+          }
+        }
+      }
+
+      dynamic "upstream_credentials" {
+        for_each = remote_repository_config.value.credentials == null ? [] : [remote_repository_config.value.credentials]
+        content {
+          username_password_credentials {
+            username                = upstream_credentials.value.username
+            password_secret_version = upstream_credentials.value.password_secret_version
+          }
+        }
+      }
+    }
   }
 
   # INHERITED follows the project's scanning setting; scanning runs once the root enables

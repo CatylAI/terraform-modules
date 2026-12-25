@@ -45,3 +45,34 @@ module "images" {
 
   deletion_protection = { enabled = true }
 }
+
+# A pull-through cache of Docker Hub, read with a token held in Secret Manager.
+module "docker_hub" {
+  source = "../.."
+
+  context = {
+    tenant      = "acme"
+    environment = "uat"
+    component   = "orders"
+    repo        = "orders-service"
+  }
+  name       = "docker-hub"
+  project_id = "acme-uat"
+  location   = "us-east1"
+
+  remote = {
+    enabled = true
+    preset  = "docker-hub"
+    credentials = {
+      username                = "acme-bot"
+      password_secret_version = "projects/acme-uat/secrets/docker-hub-token/versions/1"
+    }
+  }
+
+  access = {
+    runtime = {
+      role    = "roles/artifactregistry.reader"
+      members = { gke-nodes = "serviceAccount:acme-uat-orders-nodes@acme-uat.iam.gserviceaccount.com" }
+    }
+  }
+}

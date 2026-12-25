@@ -1,7 +1,8 @@
 # gcp/artifact-registry-repo
 
 One Docker-format Artifact Registry repository for container images, with bounded retention and
-the bindings that let named principals pull or push. It follows
+the bindings that let named principals pull or push. It can instead be a pull-through cache of an
+upstream registry such as Docker Hub. It follows
 [the module standard](../../../docs/spec/module-standard.md).
 
 ```hcl
@@ -34,7 +35,7 @@ Enable these APIs in the project, in its root (for example through `gcp/project-
 
 | Setting | Default | Override (in the root's tfvars) |
 |---|---|---|
-| Format | Docker, standard repository | none. Other formats and remote or virtual repositories are out of scope until a consumer needs them (MS-1.5) |
+| Format | Docker, standard repository | `remote = { enabled = true, preset = "docker-hub" }` for a pull-through cache (below). Other formats and virtual repositories are out of scope until a consumer needs them (MS-1.5) |
 | Tags | immutable | `immutable_tags = false` |
 | Untagged images | deleted after 7 days | `cleanup = { untagged_older_than_days = 3 }` |
 | Tagged images | deleted after 180 days, only when `immutable_tags = false`; with immutable tags they are kept (see Cost shape) | `cleanup = { tagged_older_than_days = 90 }`, or `delete_old_tagged = false` to keep them forever |
@@ -52,6 +53,34 @@ above the number of image versions running at once, including rollback targets.
 Every binding is additive: one IAM member per grant, never an authoritative policy or binding.
 
 A public repository is not offered. It would be an MS-5.3 opening, and no consumer needs one yet.
+
+## Pull-through cache
+
+```hcl
+module "docker_hub" {
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/artifact-registry-repo?ref=gcp-artifact-registry-repo-v0.3.0"
+
+  context    = local.context
+  name       = "docker-hub"
+  project_id = var.project_id
+  location   = var.region
+
+  remote = { enabled = true, preset = "docker-hub" }
+  access = { runners = { role = "roles/artifactregistry.reader", members = { ci = module.runner_sa.member } } }
+}
+```
+
+Pull `${module.docker_hub.registry_uri}/library/debian:bookworm-slim` in place of
+`debian:bookworm-slim`. The first pull fetches and keeps a copy, so later pulls survive an upstream
+outage and don't count against its rate limit. Use `uri` for a registry without a preset.
+
+- **Credentials.** Without `credentials` the upstream is read anonymously, under its anonymous rate
+  limit. With them, create the secret and grant the project's Artifact Registry service agent
+  (`service-<project number>@gcp-sa-artifactregistry.iam.gserviceaccount.com`)
+  `roles/secretmanager.secretAccessor` on it first.
+- **Cleanup** applies to cached copies too. A deleted copy is fetched again on its next pull.
+- **Choose at creation.** Switching a repository between standard and remote replaces it, which
+  deletion protection refuses.
 
 ## Naming
 
@@ -137,8 +166,9 @@ moved {
 | description | What the repository holds. Null leaves it unset. | `string` | `null` | no |
 | enabled | Set false to create nothing. Every output is then null. | `bool` | `true` | no |
 | encryption | Customer-managed encryption. Null kms_key_name uses Google-managed keys. The key must be in the repository's location. It cannot change after creation. | ```object({ kms_key_name = optional(string) })``` | `{}` | no |
-| immutable_tags | When true, a pushed tag cannot be moved to a different image, so a deployed tag always means the same bytes. | `bool` | `true` | no |
+| immutable_tags | When true, a pushed tag cannot be moved to a different image, so a deployed tag always means the same bytes. Ignored when remote.enabled: a cache's tags follow its upstream. | `bool` | `true` | no |
 | name_override | Verbatim repository id, only for adopting a repository that predates the naming convention (ADR-0013). Leave null for new repositories. | `string` | `null` | no |
+| remote | Makes this repository a pull-through cache of one upstream registry instead of a repository you push to. The first pull of an image fetches it from the upstream and keeps a copy; later pulls use the copy. preset names a public registry (docker-hub); uri points at any other registry, e.g. https://ghcr.io. Set exactly one. credentials authenticate to the upstream: password_secret_version is a Secret Manager reference (projects/<p>/secrets/<s>/versions/<v>), and the project's Artifact Registry service agent needs roles/secretmanager.secretAccessor on it. A repository cannot change between standard and remote after creation: Terraform replaces it. immutable_tags does not apply to a cache. | ```object({ enabled = optional(bool, false) preset = optional(string) uri = optional(string) credentials = optional(object({ username = string password_secret_version = string })) })``` | `{}` | no |
 | vulnerability_scanning | Automatic vulnerability scanning of images pushed to this repository. Enabled (INHERITED) by default: the repository follows the project's scanning setting, so images are scanned once the root enables containerscanning.googleapis.com. enabled = false opts this repository out (DISABLED) even when the project scans. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
 
 ## Outputs
