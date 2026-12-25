@@ -1,5 +1,5 @@
 {
-  "modules/gcp/artifact-registry-repo": "0.2.0",
+  "modules/gcp/artifact-registry-repo": "0.3.0",
   "modules/gcp/cloud-run-job": "0.0.0",
   "modules/gcp/cloud-run-service": "0.3.0",
   "modules/gcp/cloud-sql-postgres": "0.0.0",

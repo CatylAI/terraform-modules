@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/CatylAI/terraform-modules/compare/gcp-artifact-registry-repo-v0.2.0...gcp-artifact-registry-repo-v0.3.0) (2026-12-25)
+
+
+### Features
+
+* **gcp-artifact-registry-repo:** add pull-through cache mode ([#70](https://github.com/CatylAI/terraform-modules/issues/70)) ([52ce86b](https://github.com/CatylAI/terraform-modules/commit/52ce86b124ceef10c20bbc8bc6403644378a6271))
+
 ## [0.2.0](https://github.com/CatylAI/terraform-modules/compare/gcp-artifact-registry-repo-v0.1.0...gcp-artifact-registry-repo-v0.2.0) (2026-12-09)
 
 
