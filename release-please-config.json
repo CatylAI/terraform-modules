@@ -12,6 +12,10 @@
       "component": "gcp-artifact-registry-repo",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/cloud-run-job": {
+      "component": "gcp-cloud-run-job",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/cloud-run-service": {
       "component": "gcp-cloud-run-service",
       "changelog-path": "CHANGELOG.md"
