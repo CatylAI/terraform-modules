@@ -38,12 +38,16 @@ Enable these APIs in the project, in its root (for example through `gcp/project-
 |---|---|---|
 | Image | none: required for the first revision | `image`, a full reference with tag or digest; ignored after creation (ADR-0019) |
 | Identity | `service_account` (required) | none; never the Compute Engine default account |
-| Ingress | internal traffic and Google Cloud load balancers | `ingress = { public = { enabled = true, justification = "..." } }` (MS-5.3) |
-| Invokers | nobody | `invokers = { <name> = <member> }`; `unauthenticated = { enabled = true, justification = "..." }` for a public, self-authenticating endpoint (MS-5.3) |
+| Command and arguments | the image's own | `command` and `args` |
+| Ingress | internal traffic and Google Cloud load balancers | `ingress = { internal_only = true }` to drop the load balancers; `ingress = { public = { enabled = true, justification = "..." } }` (MS-5.3) |
+| Invokers | nobody | `invokers = { <name> = <member> }`; `unauthenticated = { enabled = true, justification = "..." }` for an endpoint that authenticates requests itself (MS-5.3) |
 | Scaling | 0 to 10 instances, 80 requests each (MS-14.2) | `scaling = { min_instances, max_instances, concurrency }` |
 | Resources | 1 CPU, 512Mi, CPU billed only during requests, startup boost | `resources` |
 | Probes | startup on `/health?deep=true`, liveness on `/health` | `probes = { path, path_deep }` |
 | Environment | none | `env` (plain) and `secret_env` (Secret Manager references, read at start) |
+| Mounted files | none | `secret_files = { config = { secret, directory, file } }` (Secret Manager, read-only) |
+| Session affinity | off | `session_affinity = true` |
+| Sandboxes | off | `sandboxes = { enabled = true }` (Google Preview, below) |
 | Network | no VPC access | `vpc_access = { network, subnetwork, egress }` for private Cloud SQL or internal services |
 | Request timeout | 60 seconds | `request_timeout_seconds` (1 to 3600) |
 | Runtime | gen2 execution environment | none |
@@ -56,8 +60,21 @@ Enable these APIs in the project, in its root (for example through `gcp/project-
 A public service is two decisions, each with its own justification: `ingress.public` lets internet
 traffic reach the service, and `unauthenticated` drops the identity-token check. A webhook receiver
 needs both and must authenticate each request itself (for GitHub, the HMAC signature). An internal
-service that other identities call needs neither: list them in `invokers`. `unauthenticated` without
-`ingress.public` fails the plan.
+service that other identities call needs neither: list them in `invokers`.
+
+An internal service whose clients can only send its own token, such as an LLM gateway with virtual
+keys, uses `ingress.internal_only` with `unauthenticated`
+([ADR-0025](../../../docs/adr/0025-unauthenticated-on-internal-only-ingress.md)). With the default
+ingress, `unauthenticated` fails the plan.
+
+## Sandboxes
+
+`sandboxes = { enabled = true }` lets the container start
+[Cloud Run sandboxes](https://docs.cloud.google.com/run/docs/configuring/services/sandboxes) to run
+untrusted code. The feature is in Preview, so the module sets the service's launch stage to `BETA`.
+Sandboxes share the instance's CPU and memory with the service: size `resources` for both, and keep
+`scaling.concurrency` low enough that the sandboxes of concurrent requests fit. Give a service that
+launches sandboxes its own service account with as few roles as possible.
 
 ## Binary Authorization
 
@@ -151,23 +168,28 @@ import {
 | project_id | Project that runs the service. | `string` | n/a | yes |
 | region | Region the service runs in, e.g. us-east1. | `string` | n/a | yes |
 | service_account | Email of the service account the service runs as. Use a dedicated account with only the roles the service needs; without it, Cloud Run uses the Compute Engine default account, which usually holds Editor. | `string` | n/a | yes |
+| args | Arguments to the entrypoint, replacing the image's CMD. Empty: the image's own. Never put secret values here: use secret_env or secret_files. | `list(string)` | `[]` | no |
 | binary_authorization | Binary Authorization enforcement (module-standard MS-5.6, ADR-0022). Enabled by default: Cloud Run admits a revision only if its image satisfies the project's default policy, or the named Cloud Run platform policy when policy is set (projects/<p>/platforms/cloudRun/<policy>). The policy belongs to the project's root; a new project's default policy allows every image, so enabling this changes nothing until the root tightens it. Needs binaryauthorization.googleapis.com enabled in the project. enabled = false turns enforcement off. | ```object({ enabled = optional(bool, true) policy = optional(string) })``` | `{}` | no |
+| command | Entrypoint, replacing the image's ENTRYPOINT. Empty: the image's own. | `list(string)` | `[]` | no |
 | custom_audiences | Extra audiences an identity token may carry besides the service URL, e.g. a stable audience for Pub/Sub push that survives a URL change. Empty: the service URL only. | `list(string)` | `[]` | no |
 | deletion_protection | When enabled, Terraform refuses to destroy the service. | ```object({ enabled = optional(bool, true) })``` | `{}` | no |
 | enabled | Set false to create nothing. Every output is then null or empty. | `bool` | `true` | no |
 | encryption | Customer-managed encryption of the container image at rest: a Cloud KMS key in the service's region. Null uses Google-managed keys. | ```object({ kms_key_name = optional(string) })``` | `{}` | no |
 | env | Plain environment variables, by name. Never put secret values here: use secret_env. | `map(string)` | `{}` | no |
 | execution_environment | Cloud Run execution environment. Gen2 (default) gives full Linux compatibility and faster CPU and network; null leaves the choice to Cloud Run, for adopting a service that never set it. | `string` | `"EXECUTION_ENVIRONMENT_GEN2"` | no |
-| ingress | Where requests may come from. Default: internal traffic and Google Cloud load balancers only. public opens the service to the internet: an MS-5.3 opening, so enabled = true requires a justification of at least 20 characters. | ```object({ public = optional(object({ enabled = optional(bool, false) justification = optional(string) }), {}) })``` | `{}` | no |
+| ingress | Where requests may come from. Default: internal traffic and Google Cloud load balancers only. internal_only drops the load balancers too, for a service only the project's own workloads call. public opens the service to the internet: an MS-5.3 opening, so enabled = true requires a justification of at least 20 characters. | ```object({ public = optional(object({ enabled = optional(bool, false) justification = optional(string) }), {}) internal_only = optional(bool, false) })``` | `{}` | no |
 | invokers | Principals granted roles/run.invoker, keyed by a stable name (MS-2.6), so a principal created in the same apply can be granted. allUsers is rejected here: use unauthenticated. | `map(string)` | `{}` | no |
 | name_override | Verbatim service name, only for adopting a service that predates the naming convention (ADR-0013). Leave null for new services. | `string` | `null` | no |
 | port | Port the container listens on; Cloud Run passes it as PORT. | `number` | `8080` | no |
 | probes | Health checks. Startup waits for path_deep (dependencies reachable) before the instance takes traffic; liveness polls path and restarts an instance that stops answering. Both are on by default (12-factor IX); timings are per probe. | ```object({ path = optional(string, "/health") path_deep = optional(string, "/health?deep = true") startup = optional(object({ period_seconds = optional(number, 5) timeout_seconds = optional(number, 3) failure_threshold = optional(number, 24) }), {}) liveness = optional(object({ enabled = optional(bool, true) period_seconds = optional(number, 30) timeout_seconds = optional(number, 5) failure_threshold = optional(number, 3) }), {}) })``` | `{}` | no |
 | request_timeout_seconds | Longest a request may run, 1 to 3600 seconds. | `number` | `60` | no |
 | resources | Per-instance CPU and memory limits. cpu_idle true bills CPU only while a request is in flight; startup_cpu_boost adds CPU while an instance starts. | ```object({ cpu = optional(string, "1") memory = optional(string, "512Mi") cpu_idle = optional(bool, true) startup_cpu_boost = optional(bool, true) })``` | `{}` | no |
+| sandboxes | Let the container launch Cloud Run sandboxes: isolated environments inside the instance for running untrusted code. A Google Preview feature, so enabling it sets the service's launch stage to BETA. Sandboxes share the instance's CPU and memory: size resources for the service plus every sandbox running at once, and lower scaling.concurrency to match. Needs the gen2 execution environment. | ```object({ enabled = optional(bool, false) })``` | `{}` | no |
 | scaling | Instance scaling. min_instances defaults to 0 (MS-14.2): nothing runs, or bills, while idle, at the cost of a cold start. max_instances bounds spend; concurrency is requests per instance. | ```object({ min_instances = optional(number, 0) max_instances = optional(number, 10) concurrency = optional(number, 80) })``` | `{}` | no |
 | secret_env | Environment variables, each a Secret Manager reference read at instance start, by name: secret is the secret's ID or id (gcp/secret's secret_id output), version a version number or latest. The service account needs roles/secretmanager.secretAccessor on each secret (gcp/secret's access input). | ```map(object({ secret = string version = optional(string, "latest") }))``` | `{}` | no |
-| unauthenticated | Let anyone invoke the service without an identity token, for a public endpoint that authenticates requests itself (a webhook that verifies a signature, a site backend called from the browser). Turns the service's invoker IAM check off (invoker_iam_disabled) rather than granting allUsers, which domain-restricted sharing forbids (ADR-0020). An MS-5.3 opening: enabled = true requires a justification of at least 20 characters, and only makes sense with ingress.public. | ```object({ enabled = optional(bool, false) justification = optional(string) })``` | `{}` | no |
+| secret_files | Files mounted read-only, each from a Secret Manager reference, keyed by a volume name: secret as in secret_env, directory the absolute path to mount at, file the file's name in it. This is also how Cloud Run mounts a config file that isn't secret. The mount hides whatever the image has at directory. A program that reads its file only at start keeps the old content until a new revision rolls out, even with version latest. | ```map(object({ secret = string version = optional(string, "latest") directory = string file = string }))``` | `{}` | no |
+| session_affinity | Send a client's requests to the same instance while it lives. Best effort: an instance can still go away, so keep durable state elsewhere. | `bool` | `false` | no |
+| unauthenticated | Let anyone invoke the service without an identity token, for a service that authenticates requests itself (a webhook that verifies a signature, a site backend called from the browser, an internal gateway with its own keys). Turns the service's invoker IAM check off (invoker_iam_disabled) rather than granting allUsers, which domain-restricted sharing forbids (ADR-0020). An MS-5.3 opening: enabled = true requires a justification of at least 20 characters, and needs ingress.public or ingress.internal_only (ADR-0025). | ```object({ enabled = optional(bool, false) justification = optional(string) })``` | `{}` | no |
 | vpc_access | Direct VPC egress: route the service's outbound traffic to private ranges (or all traffic) through a subnet, to reach private Cloud SQL or internal services. Null: no VPC access. | ```object({ network = string subnetwork = string egress = optional(string, "PRIVATE_RANGES_ONLY") })``` | `null` | no |
 
 ## Outputs

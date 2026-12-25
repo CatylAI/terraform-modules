@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/CatylAI/terraform-modules/compare/gcp-cloud-run-service-v0.2.0...gcp-cloud-run-service-v0.3.0) (2026-12-25)
+
+
+### Features
+
+* **gcp-cloud-run-service:** add mounted files, arguments, internal-only ingress and sandboxes ([#71](https://github.com/CatylAI/terraform-modules/issues/71)) ([b70e45e](https://github.com/CatylAI/terraform-modules/commit/b70e45e4d83847a3fa5b93821cd74e9fd328ab8d))
+
 ## [0.2.0](https://github.com/CatylAI/terraform-modules/compare/gcp-cloud-run-service-v0.1.0...gcp-cloud-run-service-v0.2.0) (2026-12-09)
 
 
