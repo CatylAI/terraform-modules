@@ -39,6 +39,10 @@ run "secure_defaults" {
     error_message = "the repository must be a standard Docker repository."
   }
   assert {
+    condition     = length(google_artifact_registry_repository.this[0].remote_repository_config) == 0
+    error_message = "the repository must not be a pull-through cache by default."
+  }
+  assert {
     condition     = google_artifact_registry_repository.this[0].docker_config[0].immutable_tags == true
     error_message = "tags must be immutable by default."
   }
@@ -296,4 +300,101 @@ run "rejects_invalid_name_override" {
   command = plan
   variables { name_override = "Orders_Images" }
   expect_failures = [google_artifact_registry_repository.this[0]]
+}
+
+run "docker_hub_cache" {
+  command = plan
+  variables {
+    remote = { enabled = true, preset = "docker-hub" }
+    access = { runtime = { role = "roles/artifactregistry.reader", members = { run = "serviceAccount:run@acme-uat.iam.gserviceaccount.com" } } }
+  }
+
+  assert {
+    condition     = google_artifact_registry_repository.this[0].mode == "REMOTE_REPOSITORY" && google_artifact_registry_repository.this[0].format == "DOCKER"
+    error_message = "remote.enabled must create a remote Docker repository."
+  }
+  assert {
+    condition     = google_artifact_registry_repository.this[0].remote_repository_config[0].docker_repository[0].public_repository == "DOCKER_HUB" && length(google_artifact_registry_repository.this[0].remote_repository_config[0].docker_repository[0].custom_repository) == 0
+    error_message = "preset docker-hub must use the public Docker Hub upstream."
+  }
+  assert {
+    condition     = length(google_artifact_registry_repository.this[0].remote_repository_config[0].upstream_credentials) == 0
+    error_message = "the upstream must be read anonymously unless credentials are set."
+  }
+  assert {
+    condition     = length(google_artifact_registry_repository.this[0].docker_config) == 0
+    error_message = "tag immutability must not be sent for a cache."
+  }
+  assert {
+    condition     = length(google_artifact_registry_repository.this[0].cleanup_policies) == 3 && google_artifact_registry_repository.this[0].deletion_policy == "PREVENT"
+    error_message = "a cache keeps bounded retention and deletion protection."
+  }
+}
+
+run "custom_upstream_with_credentials" {
+  command = plan
+  variables {
+    remote = {
+      enabled = true
+      uri     = "https://ghcr.io"
+      credentials = {
+        username                = "acme-bot"
+        password_secret_version = "projects/acme-uat/secrets/ghcr-token/versions/1"
+      }
+    }
+  }
+
+  assert {
+    condition     = google_artifact_registry_repository.this[0].remote_repository_config[0].docker_repository[0].custom_repository[0].uri == "https://ghcr.io" && google_artifact_registry_repository.this[0].remote_repository_config[0].docker_repository[0].public_repository == null
+    error_message = "uri must become a custom upstream."
+  }
+  assert {
+    condition     = google_artifact_registry_repository.this[0].remote_repository_config[0].upstream_credentials[0].username_password_credentials[0].username == "acme-bot" && google_artifact_registry_repository.this[0].remote_repository_config[0].upstream_credentials[0].username_password_credentials[0].password_secret_version == "projects/acme-uat/secrets/ghcr-token/versions/1"
+    error_message = "credentials must be passed by Secret Manager reference."
+  }
+}
+
+run "rejects_remote_without_upstream" {
+  command = plan
+  variables { remote = { enabled = true } }
+  expect_failures = [var.remote]
+}
+
+run "rejects_remote_with_two_upstreams" {
+  command = plan
+  variables { remote = { enabled = true, preset = "docker-hub", uri = "https://ghcr.io" } }
+  expect_failures = [var.remote]
+}
+
+run "rejects_remote_settings_when_disabled" {
+  command = plan
+  variables { remote = { preset = "docker-hub" } }
+  expect_failures = [var.remote]
+}
+
+run "rejects_unknown_remote_preset" {
+  command = plan
+  variables { remote = { enabled = true, preset = "quay" } }
+  expect_failures = [var.remote]
+}
+
+run "rejects_plain_http_remote" {
+  command = plan
+  variables { remote = { enabled = true, uri = "http://registry.example.com" } }
+  expect_failures = [var.remote]
+}
+
+run "rejects_remote_password_value" {
+  command = plan
+  variables { remote = { enabled = true, preset = "docker-hub", credentials = { username = "acme-bot", password_secret_version = "hunter2" } } }
+  expect_failures = [var.remote]
+}
+
+run "rejects_push_access_to_a_cache" {
+  command = plan
+  variables {
+    remote = { enabled = true, preset = "docker-hub" }
+    access = { ci = { role = "roles/artifactregistry.writer", members = { ci = "serviceAccount:ci@acme-uat.iam.gserviceaccount.com" } } }
+  }
+  expect_failures = [var.access]
 }

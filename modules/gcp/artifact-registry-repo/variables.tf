@@ -57,10 +57,50 @@ variable "description" {
 }
 
 variable "immutable_tags" {
-  description = "When true, a pushed tag cannot be moved to a different image, so a deployed tag always means the same bytes."
+  description = "When true, a pushed tag cannot be moved to a different image, so a deployed tag always means the same bytes. Ignored when remote.enabled: a cache's tags follow its upstream."
   type        = bool
   default     = true
   nullable    = false
+}
+
+variable "remote" {
+  description = "Makes this repository a pull-through cache of one upstream registry instead of a repository you push to. The first pull of an image fetches it from the upstream and keeps a copy; later pulls use the copy. preset names a public registry (docker-hub); uri points at any other registry, e.g. https://ghcr.io. Set exactly one. credentials authenticate to the upstream: password_secret_version is a Secret Manager reference (projects/<p>/secrets/<s>/versions/<v>), and the project's Artifact Registry service agent needs roles/secretmanager.secretAccessor on it. A repository cannot change between standard and remote after creation: Terraform replaces it. immutable_tags does not apply to a cache."
+  type = object({
+    enabled = optional(bool, false)
+    preset  = optional(string)
+    uri     = optional(string)
+    credentials = optional(object({
+      username                = string
+      password_secret_version = string
+    }))
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition     = !var.remote.enabled || (var.remote.preset == null) != (var.remote.uri == null)
+    error_message = "remote.enabled = true needs exactly one of remote.preset and remote.uri."
+  }
+
+  validation {
+    condition     = var.remote.enabled || (var.remote.preset == null && var.remote.uri == null && var.remote.credentials == null)
+    error_message = "remote.preset, remote.uri and remote.credentials have no effect with enabled = false; remove them or enable remote."
+  }
+
+  validation {
+    condition     = var.remote.preset == null || contains(["docker-hub"], coalesce(var.remote.preset, "x"))
+    error_message = "remote.preset must be docker-hub; use remote.uri for any other registry."
+  }
+
+  validation {
+    condition     = var.remote.uri == null || can(regex("^https://[a-z0-9.-]+(:[0-9]+)?(/[^\\s?#]*)?$", var.remote.uri))
+    error_message = "remote.uri must be an https:// registry URL, e.g. https://ghcr.io."
+  }
+
+  validation {
+    condition     = var.remote.credentials == null || can(regex("^projects/[^/]+/secrets/[^/]+/versions/([0-9]+|latest)$", var.remote.credentials.password_secret_version))
+    error_message = "remote.credentials.password_secret_version must be a Secret Manager reference: projects/<p>/secrets/<s>/versions/<v>."
+  }
 }
 
 variable "cleanup" {
@@ -137,6 +177,11 @@ variable "access" {
   validation {
     condition     = alltrue([for b in values(var.access) : length(setintersection(values(b.members), ["allUsers", "allAuthenticatedUsers"])) == 0])
     error_message = "access must not name allUsers or allAuthenticatedUsers (module-standard MS-6.4)."
+  }
+
+  validation {
+    condition     = !var.remote.enabled || alltrue([for b in values(var.access) : b.role == "roles/artifactregistry.reader"])
+    error_message = "access on a remote repository must be roles/artifactregistry.reader: nobody pushes to a pull-through cache."
   }
 
   validation {
