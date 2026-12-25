@@ -1,6 +1,6 @@
 # ADR-0020: Unauthenticated Cloud Run turns the invoker check off instead of granting allUsers
 
-Status: Accepted
+Status: Accepted, amended by ADR-0025
 Decided by: Shawn LoPresto, 2026-12-08 (approved fitting the module to its first consumer; the
 agent session chose the mechanism because the allUsers grant cannot apply in this organization)
 
