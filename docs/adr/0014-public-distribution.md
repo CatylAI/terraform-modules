@@ -1,6 +1,6 @@
 # ADR-0014: The repository is public, with its own CI; registry mirrors are a later option
 
-Status: Accepted
+Status: Accepted, amended by ADR-0026
 Decided by: Shawn LoPresto, 2026-11-17 (option a; proposed by the lead)
 
 ## Context
