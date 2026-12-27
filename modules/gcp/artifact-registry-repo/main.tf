@@ -20,6 +20,8 @@ locals {
         older_than = "${var.cleanup.untagged_older_than_days * local.day}s"
         keep_count = null
       }
+    },
+    var.cleanup.keep_most_recent == 0 ? {} : {
       keep-most-recent = {
         action     = "KEEP"
         tag_state  = null
@@ -102,9 +104,13 @@ resource "google_artifact_registry_repository" "this" {
   }
 
   # INHERITED follows the project's scanning setting; scanning runs once the root enables
-  # containerscanning.googleapis.com. DISABLED opts this repository out.
-  vulnerability_scanning_config {
-    enablement_config = var.vulnerability_scanning.enabled ? "INHERITED" : "DISABLED"
+  # containerscanning.googleapis.com. DISABLED opts this repository out. Without the block the
+  # provider keeps whatever the live repository has.
+  dynamic "vulnerability_scanning_config" {
+    for_each = var.vulnerability_scanning.managed ? [var.vulnerability_scanning.enabled ? "INHERITED" : "DISABLED"] : []
+    content {
+      enablement_config = vulnerability_scanning_config.value
+    }
   }
 
   dynamic "cleanup_policies" {

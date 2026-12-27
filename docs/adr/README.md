@@ -34,7 +34,7 @@
 | [0016](0016-github-modules-naming.md) | GitHub modules use names verbatim and carry no labels | Accepted |
 | [0017](0017-agent-review-workflow.md) | Same-repository pull requests get an advisory agent review from an inline workflow | Accepted |
 | [0018](archive/0018-registry-mirrors.md) | Released modules are published to read-only registry mirrors | Superseded by ADR-0026 |
-| [0019](0019-pipeline-owns-cloud-run-image.md) | The deploy pipeline owns the Cloud Run image; the module seeds it and then ignores it | Accepted |
+| [0019](0019-pipeline-owns-cloud-run-image.md) | The deploy pipeline owns the Cloud Run image; the module seeds it and then ignores it | Accepted, amended by ADR-0035 |
 | [0020](0020-unauthenticated-via-invoker-iam-disabled.md) | Unauthenticated Cloud Run turns the invoker check off instead of granting allUsers | Accepted, amended by ADR-0025 |
 | [0021](0021-two-zones-by-default.md) | Redundancy across zones is a safety default; a second region is capacity | Accepted |
 | [0022](0022-binary-authorization-by-default.md) | Compute modules enforce the project's Binary Authorization policy by default | Accepted |
@@ -43,3 +43,4 @@
 | [0026](0026-retire-registry-mirrors.md) | Registry mirrors are retired; git tags are the only published form | Accepted |
 | [0027](0027-observability-providers-share-one-core.md) | Datadog and Grafana modules share one interface and one provider-neutral core | Accepted |
 | [0028](0028-grafana-reads-google-as-itself.md) | Grafana reads Google Cloud with its own identity, and monitoring is itself monitored | Accepted |
+| [0035](0035-choose-the-cloud-run-image-owner.md) | The caller chooses who owns a Cloud Run image; the pipeline stays the default | Accepted |

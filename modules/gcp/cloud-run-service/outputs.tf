@@ -1,16 +1,16 @@
 output "name" {
   description = "Service name. Null when the module is disabled."
-  value       = one(google_cloud_run_v2_service.this[*].name)
+  value       = one(local.services[*].name)
 }
 
 output "id" {
   description = "Service id, projects/<project>/locations/<region>/services/<name>. Null when the module is disabled."
-  value       = one(google_cloud_run_v2_service.this[*].id)
+  value       = one(local.services[*].id)
 }
 
 output "uri" {
   description = "The service's https URL, with its Google-managed certificate. Null when the module is disabled."
-  value       = one(google_cloud_run_v2_service.this[*].uri)
+  value       = one(local.services[*].uri)
 }
 
 output "service_account" {

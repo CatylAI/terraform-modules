@@ -1,11 +1,11 @@
 output "name" {
   description = "Job name, for gcloud run jobs execute. Null when the module is disabled."
-  value       = one(google_cloud_run_v2_job.this[*].name)
+  value       = one(local.jobs[*].name)
 }
 
 output "id" {
   description = "Job id, projects/<project>/locations/<region>/jobs/<name>. Null when the module is disabled."
-  value       = one(google_cloud_run_v2_job.this[*].id)
+  value       = one(local.jobs[*].id)
 }
 
 output "service_account" {

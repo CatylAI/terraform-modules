@@ -52,12 +52,46 @@ variable "region" {
 }
 
 variable "image" {
-  description = "Image for the service's first revision, pinned by digest (<registry>/<repo>/<image>@sha256:<digest>) or by tag. After creation the deploy pipeline owns the image (gcloud run deploy) and changes here are ignored (ADR-0019)."
+  description = "Image the service is created with, pinned by digest (<registry>/<repo>/<image>@sha256:<digest>) or by tag. By default the deploy pipeline owns the image after that (gcloud run deploy) and changes here are ignored (ADR-0019); with image_owner = terraform, a change here is a rollout."
   type        = string
 
   validation {
     condition     = can(regex("^[a-z0-9.-]+(:[0-9]+)?/[^@:\\s]+(:[A-Za-z0-9_.-]+|@sha256:[0-9a-f]{64})$", var.image))
     error_message = "image must be a full image reference with a tag or digest, e.g. us-east1-docker.pkg.dev/acme/apps/orders@sha256:<digest>."
+  }
+}
+
+variable "image_owner" {
+  description = "Who changes the running image. pipeline (default): the deploy workflow does, with gcloud run deploy, and Terraform ignores it after creation (ADR-0019). terraform: image is the running image, so changing it here deploys a revision, for a root whose image tag is committed or computed in code (ADR-0035). Changing the owner of an existing service moves it to another resource address: add the moved block from the README, or the plan destroys the service and creates it again."
+  type        = string
+  default     = "pipeline"
+  nullable    = false
+
+  validation {
+    condition     = contains(["pipeline", "terraform"], var.image_owner)
+    error_message = "image_owner must be pipeline or terraform."
+  }
+}
+
+variable "description" {
+  description = "What the service does, shown in the console. At most 512 characters. Null leaves it unset."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.description == null || try(length(var.description) <= 512, false)
+    error_message = "description must be at most 512 characters."
+  }
+}
+
+variable "revision_labels" {
+  description = "Labels on the revision template, apart from the service's own. Null (default): the module's standard labels. A map replaces them exactly, and {} sets none: for adopting a service without a new revision, because any change to the template, labels included, rolls one out (ADR-0035). The service itself always carries the standard labels."
+  type        = map(string)
+  default     = null
+
+  validation {
+    condition     = alltrue([for k, v in coalesce(var.revision_labels, {}) : can(regex("^[a-z][a-z0-9_-]{0,62}$", k)) && can(regex("^[a-z0-9_-]{0,63}$", v))])
+    error_message = "revision_labels keys must start with a lowercase letter, and keys and values contain only lowercase letters, digits, '_' and '-' (at most 63 characters)."
   }
 }
 
@@ -185,11 +219,12 @@ variable "secret_files" {
 }
 
 variable "probes" {
-  description = "Health checks. Startup waits for path_deep (dependencies reachable) before the instance takes traffic; liveness polls path and restarts an instance that stops answering. Both are on by default (12-factor IX); timings are per probe."
+  description = "Health checks. Startup waits for path_deep (dependencies reachable) before the instance takes traffic; liveness polls path and restarts an instance that stops answering. Both are on by default (12-factor IX); timings are per probe. startup.type is http (default), tcp (only that the port accepts connections; path_deep is unused) or none (the module sets no startup probe). none is for adopting a service that never set one: Cloud Run then runs its own TCP check, and Terraform leaves whatever probe the service already has. To replace an HTTP probe with Cloud Run's own check, use tcp with period_seconds = 240, timeout_seconds = 240, failure_threshold = 1."
   type = object({
     path      = optional(string, "/health")
     path_deep = optional(string, "/health?deep=true")
     startup = optional(object({
+      type              = optional(string, "http")
       period_seconds    = optional(number, 5)
       timeout_seconds   = optional(number, 3)
       failure_threshold = optional(number, 24)
@@ -207,6 +242,11 @@ variable "probes" {
   validation {
     condition     = startswith(var.probes.path, "/") && startswith(var.probes.path_deep, "/")
     error_message = "probes paths must start with /."
+  }
+
+  validation {
+    condition     = contains(["http", "tcp", "none"], var.probes.startup.type)
+    error_message = "probes.startup.type must be http, tcp or none."
   }
 
   validation {

@@ -51,12 +51,54 @@ variable "region" {
 }
 
 variable "image" {
-  description = "Image the job is created with, pinned by digest (<registry>/<repo>/<image>@sha256:<digest>) or by tag. After creation the deploy pipeline owns the image (gcloud run jobs update --image) and changes here are ignored, as for gcp/cloud-run-service (ADR-0019)."
+  description = "Image the job is created with, pinned by digest (<registry>/<repo>/<image>@sha256:<digest>) or by tag. By default the deploy pipeline owns the image after that (gcloud run jobs update --image) and changes here are ignored, as for gcp/cloud-run-service (ADR-0019); with image_owner = terraform, a change here updates the job."
   type        = string
 
   validation {
     condition     = can(regex("^[a-z0-9.-]+(:[0-9]+)?/[^@:\\s]+(:[A-Za-z0-9_.-]+|@sha256:[0-9a-f]{64})$", var.image))
     error_message = "image must be a full image reference with a tag or digest, e.g. us-east1-docker.pkg.dev/acme/apps/orders@sha256:<digest>."
+  }
+}
+
+variable "image_owner" {
+  description = "Who changes the job's image. pipeline (default): the deploy workflow does, with gcloud run jobs update, and Terraform ignores it after creation (ADR-0019). terraform: image is the job's image, so changing it here updates the job, for a root whose image tag is committed or computed in code (ADR-0035). Changing the owner of an existing job moves it to another resource address: add the moved block from the README, or the plan destroys the job and creates it again."
+  type        = string
+  default     = "pipeline"
+  nullable    = false
+
+  validation {
+    condition     = contains(["pipeline", "terraform"], var.image_owner)
+    error_message = "image_owner must be pipeline or terraform."
+  }
+}
+
+variable "run_on_apply" {
+  description = "Run the job as part of terraform apply, and fail the apply if it fails: a migration, or a check that must pass before what depends on this module changes. The job runs when it is created and whenever trigger changes, so build trigger from what should cause a run, e.g. a short hash of the image tag and settings. The execution is named <job>-<trigger>. A value used before does not run again. wait_minutes is how long the apply waits, 20 by default; allow for every retry of tasks.timeout_seconds. Null: applying never runs the job."
+  type = object({
+    trigger      = string
+    wait_minutes = optional(number)
+  })
+  default = null
+
+  validation {
+    condition     = var.run_on_apply == null || can(regex("^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", var.run_on_apply.trigger))
+    error_message = "run_on_apply.trigger must be lowercase letters, digits and hyphens, not starting or ending with a hyphen."
+  }
+
+  validation {
+    condition     = try(var.run_on_apply.wait_minutes, null) == null || try(var.run_on_apply.wait_minutes >= 1 && floor(var.run_on_apply.wait_minutes) == var.run_on_apply.wait_minutes, false)
+    error_message = "run_on_apply.wait_minutes must be a whole number of minutes, at least 1."
+  }
+}
+
+variable "execution_labels" {
+  description = "Labels on the job's executions, apart from the job's own. Null (default): the module's standard labels. A map replaces them exactly, and {} sets none: for adopting a job without changing what it runs (ADR-0035). The job itself always carries the standard labels."
+  type        = map(string)
+  default     = null
+
+  validation {
+    condition     = alltrue([for k, v in coalesce(var.execution_labels, {}) : can(regex("^[a-z][a-z0-9_-]{0,62}$", k)) && can(regex("^[a-z0-9_-]{0,63}$", v))])
+    error_message = "execution_labels keys must start with a lowercase letter, and keys and values contain only lowercase letters, digits, '_' and '-' (at most 63 characters)."
   }
 }
 
@@ -139,7 +181,7 @@ variable "secret_files" {
 }
 
 variable "resources" {
-  description = "CPU and memory limits of each task."
+  description = "CPU and memory limits of each task. cpu is in whole CPUs, or the same in millicores (1000m), which is what Cloud Run records for a job that never set a limit."
   type = object({
     cpu    = optional(string, "1")
     memory = optional(string, "512Mi")
@@ -148,8 +190,8 @@ variable "resources" {
   nullable = false
 
   validation {
-    condition     = contains(["1", "2", "4", "6", "8"], var.resources.cpu) && can(regex("^[0-9]+(Mi|Gi)$", var.resources.memory))
-    error_message = "resources.cpu must be 1, 2, 4, 6 or 8, and resources.memory a size such as 512Mi or 2Gi."
+    condition     = can(regex("^[12468](000m)?$", var.resources.cpu)) && can(regex("^[0-9]+(Mi|Gi)$", var.resources.memory))
+    error_message = "resources.cpu must be 1, 2, 4, 6 or 8 (or 1000m to 8000m), and resources.memory a size such as 512Mi or 2Gi."
   }
 }
 

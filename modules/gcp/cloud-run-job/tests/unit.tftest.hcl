@@ -243,6 +243,166 @@ run "adopts_existing_name" {
   }
 }
 
+run "pipeline_owns_the_image_by_default" {
+  command = plan
+
+  assert {
+    condition     = length(google_cloud_run_v2_job.this) == 1 && length(google_cloud_run_v2_job.terraform_image) == 0
+    error_message = "by default the job must stay at google_cloud_run_v2_job.this, which ignores the image (ADR-0019)."
+  }
+  assert {
+    condition     = google_cloud_run_v2_job.this[0].run_execution_token == null && google_cloud_run_v2_job.this[0].start_execution_token == null && google_cloud_run_v2_job.this[0].timeouts == null
+    error_message = "applying must not run the job by default."
+  }
+  assert {
+    condition     = google_cloud_run_v2_job.this[0].template[0].labels == google_cloud_run_v2_job.this[0].labels
+    error_message = "executions carry the job's labels by default."
+  }
+}
+
+run "terraform_owns_the_image" {
+  command = plan
+  variables {
+    image_owner = "terraform"
+    invokers    = { deploy = "serviceAccount:acme-uat-deploy@acme-uat.iam.gserviceaccount.com" }
+    schedule    = { cron = "0 3 * * *", service_account = "acme-uat-scheduler@acme-uat.iam.gserviceaccount.com" }
+  }
+
+  assert {
+    condition     = length(google_cloud_run_v2_job.this) == 0 && length(google_cloud_run_v2_job.terraform_image) == 1
+    error_message = "image_owner = terraform must use the block that does not ignore the image (ADR-0035)."
+  }
+  assert {
+    condition     = google_cloud_run_v2_job.terraform_image[0].template[0].template[0].containers[0].image == var.image && google_cloud_run_v2_job.terraform_image[0].name == "acme-uat-orders-cleanup"
+    error_message = "the Terraform-owned job must have the same name and run var.image."
+  }
+  assert {
+    condition     = google_cloud_run_v2_job_iam_member.invoker["deploy"].name == "acme-uat-orders-cleanup" && google_cloud_run_v2_job_iam_member.schedule[0].name == "acme-uat-orders-cleanup" && endswith(google_cloud_scheduler_job.this[0].http_target[0].uri, "/jobs/acme-uat-orders-cleanup:run")
+    error_message = "invokers and the schedule must work on the Terraform-owned job too."
+  }
+  assert {
+    condition     = output.name == "acme-uat-orders-cleanup" && output.id == "projects/acme-uat/locations/us-east1/jobs/acme-uat-orders-cleanup"
+    error_message = "outputs must describe the Terraform-owned job."
+  }
+}
+
+run "disabled_creates_nothing_with_terraform_as_owner" {
+  command = plan
+  variables {
+    enabled     = false
+    image_owner = "terraform"
+  }
+
+  assert {
+    condition     = length(google_cloud_run_v2_job.this) == 0 && length(google_cloud_run_v2_job.terraform_image) == 0 && output.id == null
+    error_message = "enabled = false must create nothing, whoever owns the image."
+  }
+}
+
+# --- Adoption shapes: live jobs whose image Terraform deploys ---------------------------------------
+
+run "adopts_check_that_gates_the_apply" {
+  command = plan
+  variables {
+    image_owner          = "terraform"
+    name_override        = "sandbox-check"
+    execution_labels     = {}
+    run_on_apply         = { trigger = "e8add938" }
+    command              = ["python"]
+    args                 = ["-m", "sandbox.check"]
+    resources            = { cpu = "1000m" }
+    tasks                = { max_retries = 0 }
+    vpc_access           = { network = "projects/acme-uat/global/networks/main", subnetwork = "projects/acme-uat/regions/us-east1/subnetworks/run", egress = "ALL_TRAFFIC" }
+    env                  = { SANDBOX_URL = "https://sandbox.example.com" }
+    secret_env           = { SANDBOX_TOKEN = { secret = "acme-uat-sandbox-token" } }
+    binary_authorization = { enabled = false }
+    deletion_protection  = { enabled = false }
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_job.terraform_image[0].run_execution_token == "e8add938" && google_cloud_run_v2_job.terraform_image[0].timeouts == null
+    error_message = "run_on_apply.trigger must be the job's run token, with the provider's own wait."
+  }
+  assert {
+    condition     = google_cloud_run_v2_job.terraform_image[0].template[0].labels == null && google_cloud_run_v2_job.terraform_image[0].labels["module"] == "gcp-cloud-run-job"
+    error_message = "execution_labels = {} must leave executions without labels, and the job with the standard ones."
+  }
+  assert {
+    condition     = google_cloud_run_v2_job.terraform_image[0].template[0].template[0].containers[0].resources[0].limits["cpu"] == "1000m" && google_cloud_run_v2_job.terraform_image[0].template[0].template[0].containers[0].resources[0].limits["memory"] == "512Mi"
+    error_message = "Cloud Run's own default limits must be expressible as it records them."
+  }
+  assert {
+    condition     = google_cloud_run_v2_job.terraform_image[0].template[0].template[0].max_retries == 0 && google_cloud_run_v2_job.terraform_image[0].template[0].template[0].timeout == "600s" && google_cloud_run_v2_job.terraform_image[0].template[0].template[0].vpc_access[0].egress == "ALL_TRAFFIC" && length(google_cloud_run_v2_job.terraform_image[0].binary_authorization) == 0 && google_cloud_run_v2_job.terraform_image[0].deletion_protection == false
+    error_message = "retries, timeout, egress, Binary Authorization and deletion protection must stay as they are live."
+  }
+}
+
+run "adopts_long_ingest_the_apply_waits_for" {
+  command = plan
+  variables {
+    image_owner      = "terraform"
+    name_override    = "document-ingest"
+    execution_labels = { purpose = "ingest" }
+    run_on_apply     = { trigger = "c62913b0", wait_minutes = 45 }
+    resources        = { memory = "1Gi" }
+    tasks            = { max_retries = 1, timeout_seconds = 1200 }
+  }
+
+  assert {
+    condition     = google_cloud_run_v2_job.terraform_image[0].timeouts.create == "45m" && google_cloud_run_v2_job.terraform_image[0].timeouts.update == "45m"
+    error_message = "wait_minutes must bound how long create and update wait."
+  }
+  assert {
+    condition     = google_cloud_run_v2_job.terraform_image[0].template[0].labels == tomap({ purpose = "ingest" })
+    error_message = "execution_labels must replace the executions' labels exactly."
+  }
+}
+
+run "rejects_unknown_image_owner" {
+  command = plan
+  variables { image_owner = "both" }
+  expect_failures = [var.image_owner]
+}
+
+run "rejects_invalid_run_trigger" {
+  command = plan
+  variables { run_on_apply = { trigger = "Release_1" } }
+  expect_failures = [var.run_on_apply]
+}
+
+run "rejects_zero_wait" {
+  command = plan
+  variables { run_on_apply = { trigger = "c62913b0", wait_minutes = 0 } }
+  expect_failures = [var.run_on_apply]
+}
+
+run "rejects_trigger_too_long_for_the_job_name" {
+  command = plan
+  variables { run_on_apply = { trigger = "0123456789012345678901234567890123456789" } }
+  expect_failures = [google_cloud_run_v2_job.this[0]]
+}
+
+run "rejects_trigger_too_long_with_terraform_as_owner" {
+  command = plan
+  variables {
+    image_owner  = "terraform"
+    run_on_apply = { trigger = "0123456789012345678901234567890123456789" }
+  }
+  expect_failures = [google_cloud_run_v2_job.terraform_image[0]]
+}
+
+run "rejects_invalid_execution_label" {
+  command = plan
+  variables { execution_labels = { Purpose = "ingest" } }
+  expect_failures = [var.execution_labels]
+}
+
+run "rejects_fractional_cpu" {
+  command = plan
+  variables { resources = { cpu = "500m" } }
+  expect_failures = [var.resources]
+}
+
 run "rejects_image_without_tag_or_digest" {
   command = plan
   variables {

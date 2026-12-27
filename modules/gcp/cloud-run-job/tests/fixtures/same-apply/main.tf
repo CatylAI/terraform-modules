@@ -22,5 +22,9 @@ module "job" {
   service_account = "acme-uat-orders-cleanup@acme-uat.iam.gserviceaccount.com"
 
   schedule = { cron = "0 3 * * *", service_account = google_service_account.scheduler.email }
+
+  # Unknown too: a trigger may hash something this apply creates.
+  run_on_apply = { trigger = google_service_account.scheduler.unique_id, wait_minutes = 45 }
+
   invokers = { scheduler = google_service_account.scheduler.member }
 }

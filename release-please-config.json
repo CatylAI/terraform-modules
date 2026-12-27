@@ -9,6 +9,14 @@
   "bump-minor-pre-major": true,
   "bump-patch-for-minor-pre-major": false,
   "packages": {
+    "modules/datadog/platform": {
+      "component": "datadog-platform",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/datadog/service": {
+      "component": "datadog-service",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/artifact-registry-repo": {
       "component": "gcp-artifact-registry-repo",
       "changelog-path": "CHANGELOG.md"
@@ -25,8 +33,20 @@
       "component": "gcp-cloud-sql-postgres",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/firebase-web-app": {
+      "component": "gcp-firebase-web-app",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/gcp/firestore-database": {
+      "component": "gcp-firestore-database",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/gcs-bucket": {
       "component": "gcp-gcs-bucket",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/gcp/logging": {
+      "component": "gcp-logging",
       "changelog-path": "CHANGELOG.md"
     },
     "modules/gcp/monitoring": {
@@ -47,6 +67,10 @@
     },
     "modules/gcp/service-account": {
       "component": "gcp-service-account",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/gcp/vpc-network": {
+      "component": "gcp-vpc-network",
       "changelog-path": "CHANGELOG.md"
     },
     "modules/gcp/workload-identity-pool": {
@@ -71,6 +95,14 @@
     },
     "modules/github/repository-environment": {
       "component": "github-repository-environment",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/grafana/platform": {
+      "component": "grafana-platform",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/grafana/service": {
+      "component": "grafana-service",
       "changelog-path": "CHANGELOG.md"
     }
   }

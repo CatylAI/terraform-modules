@@ -224,6 +224,48 @@ run "cleanup_can_be_switched_off" {
   }
 }
 
+# A live repository with one cleanup policy, untagged images after 30 days, and no scanning setting.
+run "adopts_untagged_only_cleanup_and_unset_scanning" {
+  command = plan
+  variables {
+    name_override          = "apps"
+    description            = "Images by git SHA."
+    cleanup                = { untagged_older_than_days = 30, delete_old_tagged = false, keep_most_recent = 0 }
+    vulnerability_scanning = { managed = false }
+  }
+
+  assert {
+    condition     = length(google_artifact_registry_repository.this[0].cleanup_policies) == 1 && one(google_artifact_registry_repository.this[0].cleanup_policies).id == "delete-untagged" && one(google_artifact_registry_repository.this[0].cleanup_policies).condition[0].tag_state == "UNTAGGED" && one(google_artifact_registry_repository.this[0].cleanup_policies).condition[0].older_than == "2592000s"
+    error_message = "keep_most_recent = 0 with delete_old_tagged = false must leave the untagged rule alone."
+  }
+  assert {
+    condition     = length(google_artifact_registry_repository.this[0].vulnerability_scanning_config) == 0
+    error_message = "vulnerability_scanning.managed = false must not state a scanning setting."
+  }
+  assert {
+    condition     = google_artifact_registry_repository.this[0].docker_config[0].immutable_tags == true && google_artifact_registry_repository.this[0].labels["module"] == "gcp-artifact-registry-repo"
+    error_message = "immutable tags and the standard labels must stay."
+  }
+}
+
+run "rejects_no_kept_versions_while_deleting_tagged_images" {
+  command = plan
+  variables { cleanup = { delete_old_tagged = true, keep_most_recent = 0 } }
+  expect_failures = [var.cleanup]
+}
+
+run "rejects_negative_keep_most_recent" {
+  command = plan
+  variables { cleanup = { delete_old_tagged = false, keep_most_recent = -1 } }
+  expect_failures = [var.cleanup]
+}
+
+run "rejects_unmanaged_scanning_switched_off" {
+  command = plan
+  variables { vulnerability_scanning = { managed = false, enabled = false } }
+  expect_failures = [var.vulnerability_scanning]
+}
+
 run "rejects_basic_role" {
   command = plan
   variables { access = { admins = { role = "roles/owner", members = { admins = "group:admins@example.com" } } } }
