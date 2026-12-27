@@ -327,6 +327,7 @@ REQUIRE_PREVENT_DESTROY = {
         "github_actions_organization_permissions",
         "github_actions_organization_workflow_permissions",
     ),
+    "modules/datadog/platform": ("datadog_logs_index",),
 }
 
 
