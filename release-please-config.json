@@ -49,6 +49,10 @@
       "component": "gcp-service-account",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/vpc-network": {
+      "component": "gcp-vpc-network",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/github/app-installation": {
       "component": "github-app-installation",
       "changelog-path": "CHANGELOG.md"
