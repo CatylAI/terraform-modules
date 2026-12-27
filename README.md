@@ -50,6 +50,15 @@ Git tags are the only published form. Registry mirrors were retired (ADR-0026).
 - `envs/common.tfvars` plus `envs/<env>.tfvars` and `envs/<env>.gcs.tfbackend` per environment
 - `scripts/tf.sh <env> plan|apply`, which refuses the configurations that quietly do damage
 
+## Guides
+
+- [Objectives and error budgets](docs/guides/slo-and-error-budgets.md): choosing a target, the alerts
+  that follow from it, and a policy template
+- [Runbook standard](docs/guides/runbook-standard.md): when an alert needs one, what it holds, and a
+  template
+- [Renaming and removing](docs/guides/renaming-and-removal.md): anything another repository reads, and
+  how to pin a value safely
+
 ## Contributing
 
 ```bash

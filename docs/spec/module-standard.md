@@ -105,6 +105,8 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   B.2). **[test]**: every validation has an `expect_failures` run.
 - **MS-2.8** `nullable = false` is set on every variable with a non-null default, so a caller
   passing `null` gets the default rather than a crash.
+- **MS-2.9** A rule that must stop a plan is a `validation`, a `precondition` or a `postcondition`. A
+  `check` block only warns, so use one only where the plan should go ahead anyway.
 
 ## MS-3 Context, naming and labels
 
@@ -188,6 +190,9 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
 - **MS-5.6** **Supply chain** (ADR-0022). Compute that runs images (Cloud Run, GKE) enforces the
   project's Binary Authorization policy by default. The policy itself is the project's, managed
   in its root, so a module never ships a policy of its own.
+- **MS-5.7** An identity that copies data (backup, export, replication) can read everything it could
+  copy. Grant it only the data it copies, on those resources. Where only a broad role exists, deny it
+  the rest.
 
 ## MS-6 Invariants (no knob, ever)
 
@@ -266,6 +271,15 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   dependent module, so release-please bumps each one (ADR-0012, ADR-0027). **[gate]**
 - **MS-10.5** Commits follow Conventional Commits with the module as scope:
   `feat(gcp-gcs-bucket): ...`.
+- **MS-10.6** Each module's inputs and outputs are compared with its last release tag. A breaking
+  difference fails the gate unless it is declared as release-please reads it: `!` in the pull request
+  title, or a `BREAKING CHANGE:` line in its body. Breaking means an input or output removed or
+  renamed, a new required input, a type that accepts less, or `null` no longer accepted. Changed
+  defaults and validations are printed for the reviewer, who decides. **[gate]**
+  (`scripts/check_interface.py`)
+- **MS-10.7** Anything another repository reads is renamed or removed in the order given in
+  [renaming and removing](../guides/renaming-and-removal.md): new name first, old one dated, proof that
+  nobody reads it, then removal.
 
 ## MS-11 Roots (consumers)
 

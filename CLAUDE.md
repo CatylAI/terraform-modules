@@ -19,6 +19,8 @@ It runs, in order:
 - tools and the exact Terraform version (`.terraform-version`)
 - fmt
 - invariants (`scripts/check_invariants.py`)
+- interface: each module's inputs and outputs against its last release tag
+  (`scripts/check_interface.py`), and that script's tests
 - tf.sh tests
 - per-module `validate` and `terraform test` (mock providers)
 - examples `validate`
@@ -47,7 +49,10 @@ A missing tool fails the gate.
 6. **The release rule.** Conventional Commits scoped to the module id (`gcp-gcs-bucket`). Every
    module has a `release-please-config.json` package. Never hand-edit `CHANGELOG.md` or the
    manifest.
-7. **The tf.sh rule.** `templates/root-gcp/scripts/tf.sh` is an interface shared with the actions
+7. **The interface rule.** A breaking change to a module's inputs or outputs carries `!` in the pull
+   request title, which becomes the commit on `main` (MS-10.6). Rename and remove by
+   `docs/guides/renaming-and-removal.md`.
+8. **The tf.sh rule.** `templates/root-gcp/scripts/tf.sh` is an interface shared with the actions
    library's Terraform stack workflow: argument shape, `-var environment`, exit codes 64, 78 and
    77. Change both together. (review)
 
