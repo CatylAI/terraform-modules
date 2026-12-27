@@ -60,6 +60,12 @@ module "gateway" {
   region          = "us-east1"
   image           = "us-east1-docker.pkg.dev/acme-prod/apps/gateway@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
   service_account = "acme-prod-agent-gateway@acme-prod.iam.gserviceaccount.com"
+  description     = "Routes model calls and checks each caller's virtual key."
+
+  # A bot commits each new digest above, and terraform apply deploys it (ADR-0035).
+  image_owner     = "terraform"
+  revision_labels = { team = "platform" }
+  probes          = { startup = { type = "tcp", period_seconds = 10, timeout_seconds = 5 } }
 
   command = ["gateway"]
   args    = ["--config", "/etc/gateway/config.yaml"]
