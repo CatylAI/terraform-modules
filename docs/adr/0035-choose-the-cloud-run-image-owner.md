@@ -29,6 +29,11 @@ merging this change. Amends ADR-0019
   fails the gate if anything else differs.
 - `revision_labels` replaces the labels on the revision template, and only there. The service keeps
   the standard labels (MS-3.4), which change it in place.
+- `gcp/cloud-run-job` makes the same choice: `google_cloud_run_v2_job.this` or `.terraform_image`,
+  and `execution_labels` for its execution template.
+- `gcp/cloud-run-job` also takes `run_on_apply`: a trigger the provider sends as
+  `run_execution_token`, so the apply runs the job and waits for it to succeed. The provider's other
+  token, `start_execution_token`, waits only for the start; no consumer needs it, so it is left out.
 - `probes.startup.type` can be `tcp`, or `none` to set no probe. The default stays an HTTP check of
   `path_deep`.
 
@@ -39,6 +44,8 @@ merging this change. Amends ADR-0019
   shows a destroy, which `deletion_protection` (on by default) refuses. A module cannot carry the
   block itself: Terraform rejects a `moved` whose source is still declared.
 - Every change to the service is made twice in `main.tf`. The gate check is what makes that safe.
+- A job started by a schedule or by hand loses its token, so the next plan sets it again. Seen on a
+  live job: the update succeeds and starts no execution, because one with that name exists.
 - The provider treats an omitted startup probe as "keep what is there", so `none` does not remove a
   probe that exists. The variable's description says how to go back to Cloud Run's own check.
 
