@@ -29,14 +29,15 @@
 | [0011](0011-deletion-protection-without-variable-prevent-destroy.md) | Data protection uses provider-native deletion settings; prevent_destroy is literal only | Accepted |
 | [0012](0012-internal-change-bumps-dependents.md) | A change to _internal bumps every dependent module through .context-digest | Accepted |
 | [0013](0013-name-override-for-adoption.md) | name_override exists only to adopt existing resources with zero diff | Accepted |
-| [0014](0014-public-distribution.md) | The repository is public, with its own CI; registry mirrors are a later option | Accepted |
+| [0014](0014-public-distribution.md) | The repository is public, with its own CI; registry mirrors are a later option | Accepted, amended by ADR-0026 |
 | [0015](0015-scale-and-cost-defaults.md) | Safety is a default, capacity is an input; accumulating data has bounded retention | Accepted |
 | [0016](0016-github-modules-naming.md) | GitHub modules use names verbatim and carry no labels | Accepted |
 | [0017](0017-agent-review-workflow.md) | Same-repository pull requests get an advisory agent review from an inline workflow | Accepted |
-| [0018](0018-registry-mirrors.md) | Released modules are published to read-only registry mirrors | Accepted |
+| [0018](archive/0018-registry-mirrors.md) | Released modules are published to read-only registry mirrors | Superseded by ADR-0026 |
 | [0019](0019-pipeline-owns-cloud-run-image.md) | The deploy pipeline owns the Cloud Run image; the module seeds it and then ignores it | Accepted |
 | [0020](0020-unauthenticated-via-invoker-iam-disabled.md) | Unauthenticated Cloud Run turns the invoker check off instead of granting allUsers | Accepted, amended by ADR-0025 |
 | [0021](0021-two-zones-by-default.md) | Redundancy across zones is a safety default; a second region is capacity | Accepted |
 | [0022](0022-binary-authorization-by-default.md) | Compute modules enforce the project's Binary Authorization policy by default | Accepted |
 | [0023](0023-github-security-defaults.md) | GitHub modules default to the strict values; bypasses are MS-5.3 openings | Accepted |
 | [0025](0025-unauthenticated-on-internal-only-ingress.md) | The invoker check can also be off behind internal-only ingress | Accepted |
+| [0026](0026-retire-registry-mirrors.md) | Registry mirrors are retired; git tags are the only published form | Accepted |
