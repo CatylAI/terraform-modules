@@ -337,6 +337,30 @@ REQUIRE_IGNORE_CHANGES = {
 }
 
 
+# ADR-0035: ignore_changes takes no variable, so a module that lets the caller choose who owns the
+# image declares the resource twice, one ignoring the image and one not. Everything else in the two
+# must stay equal, or the choice of owner would change the resource.
+TWIN_RESOURCES = {
+    "modules/gcp/cloud-run-service": "google_cloud_run_v2_service",
+}
+
+
+def check_twin_resources() -> None:
+    for module, rtype in TWIN_RESOURCES.items():
+        text = "".join(read(f) for f in tf_files(ROOT / module))
+        bodies = [b for name, b in blocks(text, "resource") if name == rtype]
+        if len(bodies) != 2:
+            fail("ADR-0035", module, f"expected two {rtype} blocks, found {len(bodies)}")
+            continue
+        if sum("ignore_changes" in b for b in bodies) != 1:
+            fail("ADR-0035", module, f"exactly one {rtype} block must ignore the image")
+        shared = [
+            re.sub(r"(?m)^\s*(count\s*=.*|ignore_changes\s*=\s*\[[^\n]*\]\s*)$", "", b).split() for b in bodies
+        ]
+        if shared[0] != shared[1]:
+            fail("ADR-0035", module, f"the two {rtype} blocks differ in more than count and ignore_changes")
+
+
 def check_prevent_destroy() -> None:
     for module, resource_types in REQUIRE_PREVENT_DESTROY.items():
         text = "".join(read(f) for f in tf_files(ROOT / module))
@@ -414,6 +438,7 @@ def main() -> int:
     check_public_ready()
     check_no_internal_identifiers()
     check_prevent_destroy()
+    check_twin_resources()
     check_release_config()
     check_trivyignore()
     check_adr_index()

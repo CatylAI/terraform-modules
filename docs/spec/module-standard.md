@@ -74,7 +74,7 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   between environments or deployments, such as project IDs, locations, sizes and images.
   A forgotten value must fail at plan time, not quietly pick something. A value a deploy pipeline
   changes after creation, such as a Cloud Run image, is still required: it seeds the resource and
-  the module then ignores it (ADR-0019).
+  the module then ignores it (ADR-0019), unless the caller says Terraform owns the image (ADR-0035).
 - **MS-2.5** Related settings are grouped into one `object` with `optional(type, default)`
   attributes, `default = {}` and `nullable = false`. The caller overrides one attribute and keeps
   the secure default for the rest. Loose `enable_x` scalars are not used; the group carries its
@@ -132,7 +132,8 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
 - **MS-3.4** Every labelable resource gets `module.context.labels`. That map holds the caller's
   `context.labels` plus the reserved keys `managed-by=terraform`, `tenant`, `environment`,
   `component`, `repo` and `module`. Reserved keys win over caller keys. Values are lowercased and
-  sanitized to GCP label rules. **[test]**
+  sanitized to GCP label rules. A Cloud Run revision template takes the same map unless the caller
+  replaces it to adopt a live service without a new revision (ADR-0035). **[test]**
 - **MS-3.5** No module branches on `context.environment`. Environment differences are expressed
   only as input values in the root's tfvars. This is what makes parity structural rather than
   aspirational. **[gate]**: no reference to `context.environment` outside `_internal/context`.

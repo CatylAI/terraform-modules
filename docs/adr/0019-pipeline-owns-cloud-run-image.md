@@ -1,6 +1,6 @@
 # ADR-0019: The deploy pipeline owns the Cloud Run image; the module seeds it and then ignores it
 
-Status: Accepted
+Status: Accepted, amended by ADR-0035
 Decided by: Shawn LoPresto, 2026-12-08 ("Pipeline owns it", choosing between pipeline-owned and
 Terraform-owned images while fitting gcp/cloud-run-service to its first consumer)
 
