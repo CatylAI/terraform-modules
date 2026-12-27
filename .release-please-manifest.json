@@ -1,4 +1,6 @@
 {
+  "modules/datadog/platform": "0.0.0",
+  "modules/datadog/service": "0.0.0",
   "modules/gcp/artifact-registry-repo": "0.3.0",
   "modules/gcp/cloud-run-job": "0.1.0",
   "modules/gcp/cloud-run-service": "0.3.0",
@@ -14,5 +16,7 @@
   "modules/github/org-ruleset": "0.2.0",
   "modules/github/org-settings": "0.2.1",
   "modules/github/repository": "0.2.0",
-  "modules/github/repository-environment": "0.2.0"
+  "modules/github/repository-environment": "0.2.0",
+  "modules/grafana/platform": "0.0.0",
+  "modules/grafana/service": "0.0.0"
 }

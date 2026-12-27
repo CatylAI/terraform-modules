@@ -9,6 +9,14 @@
   "bump-minor-pre-major": true,
   "bump-patch-for-minor-pre-major": false,
   "packages": {
+    "modules/datadog/platform": {
+      "component": "datadog-platform",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/datadog/service": {
+      "component": "datadog-service",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/artifact-registry-repo": {
       "component": "gcp-artifact-registry-repo",
       "changelog-path": "CHANGELOG.md"
@@ -71,6 +79,14 @@
     },
     "modules/github/repository-environment": {
       "component": "github-repository-environment",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/grafana/platform": {
+      "component": "grafana-platform",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/grafana/service": {
+      "component": "grafana-service",
       "changelog-path": "CHANGELOG.md"
     }
   }
