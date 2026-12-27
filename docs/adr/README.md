@@ -40,3 +40,5 @@
 | [0022](0022-binary-authorization-by-default.md) | Compute modules enforce the project's Binary Authorization policy by default | Accepted |
 | [0023](0023-github-security-defaults.md) | GitHub modules default to the strict values; bypasses are MS-5.3 openings | Accepted |
 | [0025](0025-unauthenticated-on-internal-only-ingress.md) | The invoker check can also be off behind internal-only ingress | Accepted |
+| [0027](0027-observability-providers-share-one-core.md) | Datadog and Grafana modules share one interface and one provider-neutral core | Accepted |
+| [0028](0028-grafana-reads-google-as-itself.md) | Grafana reads Google Cloud with its own identity, and monitoring is itself monitored | Accepted |

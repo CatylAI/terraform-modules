@@ -94,8 +94,8 @@ variable "module" {
   type        = string
 
   validation {
-    condition     = can(regex("^(gcp|github|gws|aws)-[a-z0-9]+(-[a-z0-9]+)*$", var.module))
-    error_message = "module must be <provider>-<name> with provider one of gcp, github, gws, aws."
+    condition     = can(regex("^(gcp|github|gws|aws|datadog|grafana)-[a-z0-9]+(-[a-z0-9]+)*$", var.module))
+    error_message = "module must be <provider>-<name> with provider one of gcp, github, gws, aws, datadog, grafana."
   }
 }
 

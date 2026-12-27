@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULES = ROOT / "modules"
 INTERNAL = MODULES / "_internal"
 CONTEXT_MODULE = INTERNAL / "context"
-PROVIDERS = ("gcp", "github", "gws", "aws")
+PROVIDERS = ("gcp", "github", "gws", "aws", "datadog", "grafana")
 REQUIRED_FILES = ("versions.tf", "variables.tf", "outputs.tf", "README.md")
 REQUIRED_PUBLIC = ("examples/minimal", "examples/complete", ".context-digest")
 LEADING_INPUTS = ("context", "name", "enabled")
@@ -153,18 +153,28 @@ def module_id(module: Path) -> str:
 # --- digests (MS-10.4, ADR-0012) -----------------------------------------------------------------
 
 
-def context_digest() -> str:
+def internal_modules() -> list[Path]:
+    return sorted(d for d in INTERNAL.iterdir() if d.is_dir() and tf_files(d))
+
+
+def internal_digest(module: Path) -> str:
+    """Hashes every _internal module the module sources, so a change to one of them releases exactly
+    its callers. context is hashed first under its bare file names, the rest under their own."""
+    source = "".join(read(f) for f in tf_files(module))
+    called = [d for d in internal_modules() if f'"../../_internal/{d.name}"' in source]
+    called.sort(key=lambda d: (d != CONTEXT_MODULE, d.name))
     h = hashlib.sha256()
-    for f in tf_files(CONTEXT_MODULE):
-        h.update(f.relative_to(CONTEXT_MODULE).as_posix().encode() + b"\0")
-        h.update(f.read_bytes() + b"\0")
+    for d in called:
+        base = d if d == CONTEXT_MODULE else INTERNAL
+        for f in tf_files(d):
+            h.update(f.relative_to(base).as_posix().encode() + b"\0")
+            h.update(f.read_bytes() + b"\0")
     return h.hexdigest()
 
 
 def write_digests() -> None:
-    digest = context_digest() + "\n"
     for module in public_modules():
-        (module / ".context-digest").write_text(digest, encoding="utf-8")
+        (module / ".context-digest").write_text(internal_digest(module) + "\n", encoding="utf-8")
         print(f"wrote {(module / '.context-digest').relative_to(ROOT)}")
 
 
@@ -240,7 +250,7 @@ def check_module_code(module: Path, public: bool) -> None:
         fail("MS-3.1", module, f'module "context" must pass module = "{module_id(module)}"')
 
     digest_file = module / ".context-digest"
-    if digest_file.exists() and digest_file.read_text(encoding="utf-8").strip() != context_digest():
+    if digest_file.exists() and digest_file.read_text(encoding="utf-8").strip() != internal_digest(module):
         fail("MS-10.4", digest_file, "stale; run python3 scripts/check_invariants.py --write-digests")
 
 
@@ -393,8 +403,9 @@ def main() -> int:
         write_digests()
         return 0
 
-    check_structure(CONTEXT_MODULE, public=False)
-    check_module_code(CONTEXT_MODULE, public=False)
+    for module in internal_modules():
+        check_structure(module, public=False)
+        check_module_code(module, public=False)
     for module in public_modules():
         check_structure(module, public=True)
         check_module_code(module, public=True)
