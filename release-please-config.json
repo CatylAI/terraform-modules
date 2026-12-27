@@ -33,6 +33,10 @@
       "component": "gcp-cloud-sql-postgres",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/firebase-web-app": {
+      "component": "gcp-firebase-web-app",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/firestore-database": {
       "component": "gcp-firestore-database",
       "changelog-path": "CHANGELOG.md"
