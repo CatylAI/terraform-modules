@@ -1,0 +1,4 @@
+# Terraform and Grafana state of the live bench
+.live/
+.terraform/
+.terraform.lock.hcl
