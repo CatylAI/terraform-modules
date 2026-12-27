@@ -48,7 +48,9 @@ The rules every alert follows, in both products:
   monitor cannot tell a missing series from a missing source. Grafana can (ADR-0028).
 - Objectives cover 28 or 30 days. The burn rates are made for about a month.
 - A change to a burn-rate window releases both products at once.
-- Neither provider is used by a root yet, so under MS-1.5 the modules wait for a first consumer.
+- Neither provider is used by a live root yet. The repository owner asked for both on 2026-12-27, so
+  they are released as a recorded exception to MS-1.5, at 0.x, and each README states what has not
+  been checked against a live account.
 
 ## Alternatives
 

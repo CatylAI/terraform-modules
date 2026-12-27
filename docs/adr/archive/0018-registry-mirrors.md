@@ -1,6 +1,6 @@
 # ADR-0018: Released modules are published to read-only registry mirrors
 
-Status: Accepted
+Status: Superseded by ADR-0026
 Decided by: Shawn LoPresto, 2026-11-30 (directed per-module publication for registry sources and
 module-to-module reuse; the agent session that built it chose the mirror design ADR-0014 deferred)
 
