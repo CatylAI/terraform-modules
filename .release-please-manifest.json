@@ -16,7 +16,7 @@
   "modules/gcp/service-account": "0.3.1",
   "modules/gcp/vpc-network": "0.0.0",
   "modules/gcp/workload-identity-pool": "0.1.0",
-  "modules/github/app-installation": "0.2.0",
+  "modules/github/app-installation": "0.2.1",
   "modules/github/org-ruleset": "0.2.1",
   "modules/github/org-settings": "0.2.1",
   "modules/github/repository": "0.2.1",
