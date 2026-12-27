@@ -143,15 +143,17 @@ variable "oidc_providers" {
                 "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>"),
               "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>"), "/\\([^()]*\\)/", "<grp>")
             ] : can(regex("^(.*&&)?\\s*assertion\\.repository_owner_id\\s*(==\\s*<num[0-9]+>|in\\s*<ids>)\\s*(&&.*)?$", top)) &&
-            !can(regex("\\|\\||//|[?(\\[{]", top))
+            !can(regex("\\|\\||[?(\\[{]", top)) &&
+            # Before groups are reduced: a comment inside one can hide its closing parenthesis.
+            !strcontains(quoted, "//")
         ]]])) &&
-        # No escaped quote, which would misplace where a literal ends, and no text that already looks
-        # like a reduction marker.
-        !can(regex("\\\\['\"]|<(num[0-9]+|ids|list|str|grp)>", p.attribute_condition)),
+        # No escaped or triple quote, which would misplace where a literal ends, and no text that
+        # already looks like a reduction marker.
+        !can(regex("\\\\['\"]|'''|\"\"\"|<(num[0-9]+|ids|list|str|grp)>", p.attribute_condition)),
         false
       )
     ])
-    error_message = "oidc_providers on the GitHub Actions issuer must have assertion.repository_owner_id == '<numeric id>', or assertion.repository_owner_id in ['<numeric id>', ...], in attribute_condition as a top-level conjunct (joined by && only), with no top-level || or ?:, no comment, no escaped quote, no list or map other than a list of literals, and at most 8 levels of parentheses."
+    error_message = "oidc_providers on the GitHub Actions issuer must have assertion.repository_owner_id == '<numeric id>', or assertion.repository_owner_id in ['<numeric id>', ...], in attribute_condition as a top-level conjunct (joined by && only), with no top-level || or ?:, no comment, no escaped or triple quote, no list or map other than a list of literals, and at most 8 levels of parentheses."
   }
 
   validation {

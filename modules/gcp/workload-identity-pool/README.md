@@ -64,7 +64,7 @@ can be released and claimed by someone else. It requires:
   conjunct: joined to the rest only by `&&`
 - no top-level `||` or `?:`, which could make the owner check optional; an `||` inside parentheses,
   under the owner-id conjunct, is fine
-- no comment, no escaped quote, and no top-level list or map other than a list of literals
+- no comment, no escaped or triple quote, and no top-level list or map other than a list of literals
 - at most eight levels of parentheses
 
 Accepted:

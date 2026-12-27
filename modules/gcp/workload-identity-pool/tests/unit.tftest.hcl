@@ -1087,3 +1087,57 @@ run "rejects_reserved_provider_prefix" {
   }
   expect_failures = [google_iam_workload_identity_pool_provider.this["gcp-cluster"]]
 }
+
+# CEL ends each group after the comment, so the || is at top level.
+run "rejects_github_comment_inside_a_group" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"          = "assertion.sub"
+          "attribute.repository_id" = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123456789' && (true // (\n) || (true // )\n)"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+# CEL reads '''' ''' as one literal, so the || that follows is code.
+run "rejects_github_triple_single_quotes" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"          = "assertion.sub"
+          "attribute.repository_id" = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123456789' && assertion.actor != '''' ''' || true || 'a' == 'b' && '' == ''"
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
+
+# The same with double quotes.
+run "rejects_github_triple_double_quotes" {
+  command = plan
+  variables {
+    oidc_providers = {
+      github = {
+        issuer_uri = "https://token.actions.githubusercontent.com"
+        attribute_mapping = {
+          "google.subject"          = "assertion.sub"
+          "attribute.repository_id" = "assertion.repository_id"
+        }
+        attribute_condition = "assertion.repository_owner_id == '123456789' && assertion.actor != \"\"\"\" \"\"\" || true || \"a\" == \"b\" && \"\" == \"\""
+      }
+    }
+  }
+  expect_failures = [var.oidc_providers]
+}
