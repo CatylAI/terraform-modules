@@ -139,6 +139,8 @@ fi
 step "tools" tools
 step "fmt" fmt
 step "invariants" python3 scripts/check_invariants.py
+step "interface" python3 scripts/check_interface.py
+step "interface tests" python3 scripts/test_check_interface.py
 step "tf.sh tests" bash scripts/test_tf_sh.sh
 step "module validate + test" module_tests
 step "examples validate" examples_validate
