@@ -76,6 +76,14 @@
     "modules/github/repository-environment": {
       "component": "github-repository-environment",
       "changelog-path": "CHANGELOG.md"
+    },
+    "modules/grafana/platform": {
+      "component": "grafana-platform",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/grafana/service": {
+      "component": "grafana-service",
+      "changelog-path": "CHANGELOG.md"
     }
   }
 }
