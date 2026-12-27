@@ -29,6 +29,10 @@
       "component": "gcp-gcs-bucket",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/logging": {
+      "component": "gcp-logging",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/monitoring": {
       "component": "gcp-monitoring",
       "changelog-path": "CHANGELOG.md"
