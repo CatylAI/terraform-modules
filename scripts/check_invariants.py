@@ -342,6 +342,7 @@ REQUIRE_IGNORE_CHANGES = {
 # must stay equal, or the choice of owner would change the resource.
 TWIN_RESOURCES = {
     "modules/gcp/cloud-run-service": "google_cloud_run_v2_service",
+    "modules/gcp/cloud-run-job": "google_cloud_run_v2_job",
 }
 
 

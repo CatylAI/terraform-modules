@@ -48,3 +48,26 @@ module "ingest" {
   binary_authorization = { enabled = true }
   deletion_protection  = { enabled = true }
 }
+
+# A migration that a bot's image commit rolls out: terraform apply updates the job, runs it, and
+# stops there if it fails (ADR-0035).
+module "migrate" {
+  source = "../.."
+
+  context = {
+    tenant      = "acme"
+    environment = "prod"
+    component   = "search"
+    repo        = "orders-service"
+  }
+  name             = "migrate"
+  project_id       = "acme-prod"
+  region           = "us-east1"
+  image            = "us-east1-docker.pkg.dev/acme-prod/apps/migrate:1.4.2"
+  image_owner      = "terraform"
+  service_account  = "acme-prod-search-migrate@acme-prod.iam.gserviceaccount.com"
+  execution_labels = { team = "platform" }
+
+  run_on_apply = { trigger = substr(sha256("1.4.2"), 0, 8), wait_minutes = 30 }
+  tasks        = { max_retries = 0 }
+}
