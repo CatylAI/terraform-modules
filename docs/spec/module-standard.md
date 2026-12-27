@@ -16,8 +16,8 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
 - **MS-1.1** A module is reusable resource logic with no environment knowledge. It has no
   backend, no state and no `provider` block. **[gate]**
 - **MS-1.2** Modules live at `modules/<provider>/<name>/`. `<provider>` is one of `gcp`, `github`,
-  `gws`, `aws`. `<name>` is kebab-case and names the thing, not the provider
-  (`gcs-bucket`, not `google-storage-bucket`).
+  `gws`, `aws`, `datadog`, `grafana` (ADR-0027). `<name>` is kebab-case and names the thing, not
+  the provider (`gcs-bucket`, not `google-storage-bucket`).
 - **MS-1.3** `modules/_internal/` holds modules that other modules call and consumers never
   source directly. They are not released on their own (MS-10.4).
 - **MS-1.4** Every module has, at minimum: `versions.tf`, `variables.tf`, `main.tf` (or files
@@ -261,9 +261,9 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   `CHANGELOG.md` entry carries the migration, including `moved` blocks.
 - **MS-10.4** A change under `modules/_internal/` changes the behavior of every module that
   calls it, but release-please only bumps the packages whose paths changed. Each module
-  therefore holds `.context-digest`, the SHA-256 of the `_internal/context` tree. The gate
-  fails while any digest is stale. Refreshing the digests touches every dependent module, so
-  release-please bumps each one (ADR-0012). **[gate]**
+  therefore holds `.context-digest`, the SHA-256 of the tree of every `_internal` module it
+  calls. The gate fails while any digest is stale. Refreshing the digests touches every
+  dependent module, so release-please bumps each one (ADR-0012, ADR-0027). **[gate]**
 - **MS-10.5** Commits follow Conventional Commits with the module as scope:
   `feat(gcp-gcs-bucket): ...`.
 

@@ -227,6 +227,16 @@ run "rejects_non_kebab_name" {
   expect_failures = [var.name]
 }
 
+run "accepts_observability_providers" {
+  command = plan
+  variables { module = "grafana-service" }
+
+  assert {
+    condition     = output.labels["module"] == "grafana-service"
+    error_message = "datadog and grafana are module providers (ADR-0027)."
+  }
+}
+
 run "rejects_unknown_module_provider" {
   command = plan
   variables { module = "azure-blob" }
