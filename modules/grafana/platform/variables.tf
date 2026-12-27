@@ -172,15 +172,15 @@ variable "canary_query" {
   }
 }
 
-variable "cloud_run_projects" {
-  description = "Projects whose Cloud Run services are compared on the dashboard. Empty shows every project in the metrics scope."
+variable "projects" {
+  description = "Projects whose Cloud Run services and Cloud SQL databases are compared on the dashboard. Empty shows every project in the metrics scope."
   type        = list(string)
   default     = []
   nullable    = false
 
   validation {
-    condition     = alltrue([for p in var.cloud_run_projects : can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", p))])
-    error_message = "cloud_run_projects must be GCP project ids."
+    condition     = alltrue([for p in var.projects : can(regex("^[a-z][a-z0-9-]{4,28}[a-z0-9]$", p))])
+    error_message = "projects must be GCP project ids."
   }
 }
 

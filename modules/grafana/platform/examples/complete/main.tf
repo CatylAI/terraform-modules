@@ -28,8 +28,8 @@ module "platform" {
   evaluation_delay_seconds = 240
   canary_query             = "sum(increase(logging_googleapis_com:log_entry_count{monitored_resource=\"cloud_run_revision\"}[30m]))"
 
-  cloud_run_projects = ["acme-prod", "acme-uat"]
-  log_sinks          = { audit = "org-audit" }
-  nat_gateways       = { main = "acme-prod-nat" }
-  collector          = { selector = "job=\"otel-collector\"", prometheus_suffixes = false, failed_pct = 5, queue_pct = 80 }
+  projects     = ["acme-prod", "acme-uat"]
+  log_sinks    = { audit = "org-audit" }
+  nat_gateways = { main = "acme-prod-nat" }
+  collector    = { selector = "job=\"otel-collector\"", prometheus_suffixes = false, failed_pct = 5, queue_pct = 80 }
 }

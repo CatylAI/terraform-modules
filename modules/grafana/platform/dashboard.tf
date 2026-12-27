@@ -1,5 +1,6 @@
 locals {
-  run_scope = "monitored_resource=\"cloud_run_revision\"${length(var.cloud_run_projects) == 0 ? "" : ",project_id=~\"${join("|", var.cloud_run_projects)}\""}"
+  in_projects = length(var.projects) == 0 ? "" : "project_id=~\"${join("|", var.projects)}\""
+  run_scope   = join(",", compact(["monitored_resource=\"cloud_run_revision\"", local.in_projects]))
 
   col = try(var.collector.selector, "")
   # With Prometheus suffixes on, a counter ends in _total, and one with a unit names it first.
@@ -180,14 +181,14 @@ locals {
         title       = "Database CPU"
         description = "Used share, by Cloud SQL instance."
         unit        = "percent"
-        queries     = [{ expr = "100 * max by (database_id) (cloudsql_googleapis_com:database_cpu_utilization)", legend = "{{database_id}}" }]
+        queries     = [{ expr = "100 * max by (database_id) (cloudsql_googleapis_com:database_cpu_utilization{${local.in_projects}})", legend = "{{database_id}}" }]
       }
       db_disk = {
         type        = "timeseries"
         title       = "Database disk"
         description = "Used share, by Cloud SQL instance."
         unit        = "percent"
-        queries     = [{ expr = "100 * max by (database_id) (cloudsql_googleapis_com:database_disk_utilization)", legend = "{{database_id}}" }]
+        queries     = [{ expr = "100 * max by (database_id) (cloudsql_googleapis_com:database_disk_utilization{${local.in_projects}})", legend = "{{database_id}}" }]
       }
     },
     { for k in length(var.log_sinks) > 0 ? ["sinks"] : [] : k => {

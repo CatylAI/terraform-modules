@@ -98,7 +98,7 @@ run "everything_watched" {
   command = plan
   variables {
     logs_datasource_uid = "google-logs"
-    cloud_run_projects  = ["acme-prod", "acme-uat"]
+    projects            = ["acme-prod", "acme-uat"]
     log_sinks           = { audit = "org-audit" }
     nat_gateways        = { main = "acme-nat" }
     collector           = { selector = "job=\"collector\"" }
@@ -232,12 +232,12 @@ run "rejects_empty_canary" {
   expect_failures = [var.canary_query]
 }
 
-run "rejects_cloud_run_project" {
+run "rejects_a_bad_project_id" {
   command = plan
   variables {
-    cloud_run_projects = ["a|b"]
+    projects = ["a|b"]
   }
-  expect_failures = [var.cloud_run_projects]
+  expect_failures = [var.projects]
 }
 
 run "rejects_sink_path" {
@@ -309,4 +309,19 @@ run "rejects_delivery_without_publish" {
     delivery = { post = { contact_point = "chat" } }
   }
   expect_failures = [var.delivery]
+}
+
+run "databases_are_limited_to_the_projects" {
+  command = plan
+  variables {
+    projects = ["acme-prod"]
+  }
+  assert {
+    condition = alltrue([
+      for p in jsondecode(output.dashboard_json).panels : alltrue([
+        for q in try(p.targets, []) : strcontains(q.promQLQuery.expr, "project_id=~\"acme-prod\"")
+      ]) if startswith(p.title, "Database")
+    ])
+    error_message = "another environment's databases must not appear on this one's dashboard."
+  }
 }
