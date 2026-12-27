@@ -22,7 +22,7 @@ locals {
 # --- data sources --------------------------------------------------------------------------------
 
 resource "grafana_data_source" "metrics" {
-  count = var.enabled ? 1 : 0
+  count = var.enabled && var.publish ? 1 : 0
 
   name = "Google Cloud Monitoring (${var.metrics_project_id})"
   uid  = var.metrics_datasource_uid
@@ -32,7 +32,7 @@ resource "grafana_data_source" "metrics" {
 }
 
 resource "grafana_data_source" "logs" {
-  count = var.enabled && var.logs_datasource_uid != null ? 1 : 0
+  count = var.enabled && var.publish && var.logs_datasource_uid != null ? 1 : 0
 
   name              = "Google Cloud Logging (${var.metrics_project_id})"
   uid               = var.logs_datasource_uid
@@ -43,7 +43,7 @@ resource "grafana_data_source" "logs" {
 # --- delivery ------------------------------------------------------------------------------------
 
 locals {
-  delivery = var.enabled ? var.delivery[*] : []
+  delivery = var.enabled && var.publish ? var.delivery[*] : []
 
   # One contact point per audience that is given as addresses.
   email_audiences = merge([for d in local.delivery : merge(
@@ -165,7 +165,7 @@ resource "grafana_notification_policy" "this" {
 }
 
 resource "grafana_rule_group" "watchdog" {
-  count = var.enabled && try(var.delivery.watchdog_contact_point, null) != null ? 1 : 0
+  count = var.enabled && var.publish && try(var.delivery.watchdog_contact_point, null) != null ? 1 : 0
 
   name             = "${module.context.name}-watchdog"
   folder_uid       = module.board.folder_uid

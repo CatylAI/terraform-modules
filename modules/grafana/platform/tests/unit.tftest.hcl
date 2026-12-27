@@ -284,3 +284,29 @@ run "rejects_collector_limits" {
   expect_failures = [var.collector]
 }
 
+
+run "dashboard_for_a_file" {
+  command = plan
+  variables {
+    publish      = false
+    nat_gateways = { main = "nat" }
+  }
+
+  assert {
+    condition     = length(grafana_data_source.metrics) == 0 && length(grafana_rule_group.watchdog) == 0 && length(grafana_notification_policy.this) == 0 && output.dashboard_url == null && length(module.board.rules) == 0 && length(output.alert_queries) == 0
+    error_message = "publish = false must create nothing in Grafana."
+  }
+  assert {
+    condition     = output.datasource.uid == "google-metrics" && strcontains(output.dashboard_json, "nat_dropped") && !strcontains(output.dashboard_json, "alertlist")
+    error_message = "the dashboard must be complete and name the data source the caller creates."
+  }
+}
+
+run "rejects_delivery_without_publish" {
+  command = plan
+  variables {
+    publish  = false
+    delivery = { post = { contact_point = "chat" } }
+  }
+  expect_failures = [var.delivery]
+}

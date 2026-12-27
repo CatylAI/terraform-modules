@@ -508,3 +508,29 @@ run "slow_uptime_check_gets_two_rounds" {
     error_message = "one failed probe of a slow check must not page."
   }
 }
+
+run "dashboard_for_a_file" {
+  command = plan
+  variables {
+    publish = false
+    slo     = { target_pct = 99.9, low_traffic = true }
+  }
+
+  assert {
+    condition     = output.dashboard_uid == null && output.folder_uid == null && length(output.alert_names) == 0 && length(output.alert_queries) == 0 && length(module.board.rules) == 0
+    error_message = "publish = false must create nothing in Grafana."
+  }
+  assert {
+    condition     = length(jsondecode(output.dashboard_json).panels) > 5 && !strcontains(output.dashboard_json, "alertlist")
+    error_message = "the dashboard must be complete, without a list of alerts that would always be empty."
+  }
+}
+
+run "dashboard_json_is_also_there_when_published" {
+  command = plan
+
+  assert {
+    condition     = output.dashboard_uid == "dash-1" && strcontains(output.dashboard_json, "alertlist")
+    error_message = "a published dashboard lists its alerts."
+  }
+}

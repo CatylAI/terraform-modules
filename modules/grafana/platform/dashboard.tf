@@ -119,8 +119,8 @@ locals {
   )
 
   panels = merge(
+    { for k in var.publish ? ["alerts"] : [] : k => { type = "alertlist", title = "Platform alerts", description = "Alerts about the monitoring itself and what every service shares." } },
     {
-      alerts = { type = "alertlist", title = "Platform alerts", description = "Alerts about the monitoring itself and what every service shares." }
       canary = {
         type        = "timeseries"
         title       = "Can we see?"
@@ -253,7 +253,7 @@ locals {
 module "board" {
   source = "../../_internal/grafana-board"
 
-  enabled                  = var.enabled
+  enabled                  = var.enabled && var.publish
   title                    = module.context.name
   folder                   = null
   datasource               = { uid = try(grafana_data_source.metrics[0].uid, var.metrics_datasource_uid), type = "stackdriver", project_id = var.metrics_project_id }

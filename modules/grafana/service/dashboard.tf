@@ -16,12 +16,12 @@ locals {
   # over 30 days still counts every request. Totals cover $window, a picker at the top: only Grafana's
   # Prometheus data source knows $__range, and the other fails on it.
   panels = merge(
+    { for k in var.publish ? ["alerts"] : [] : k => {
+      type        = "alertlist"
+      title       = "Alerts"
+      description = "Every alert of this service that is firing or about to."
+    } },
     {
-      alerts = {
-        type        = "alertlist"
-        title       = "Alerts"
-        description = "Every alert of this service that is firing or about to."
-      }
       stat_requests = {
         type        = "stat"
         title       = "Requests, last $window"
@@ -57,7 +57,7 @@ locals {
       error_ratio = {
         type        = "timeseries"
         title       = "Failed requests"
-        description = "Failed share of requests. The red line is where the alert fires."
+        description = "Failed share of requests. The red line is the most the service should have."
         unit        = "percent"
         queries     = [{ expr = local.error_ratio_window, legend = "Failed" }]
         warn        = var.thresholds.error_pct / 2
@@ -339,7 +339,7 @@ locals {
 module "board" {
   source = "../../_internal/grafana-board"
 
-  enabled                  = var.enabled
+  enabled                  = var.enabled && var.publish
   title                    = local.title
   folder                   = var.folder
   datasource               = var.datasource

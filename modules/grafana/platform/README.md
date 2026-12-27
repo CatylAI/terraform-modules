@@ -29,7 +29,8 @@ module "platform" {
   source uses that identity, so there is no key to leak or rotate. Grafana Cloud cannot do this: there
   it needs a service account key to alert on Google's metrics.
 - **At least one Grafana instance with its CPU always on.** Rules are evaluated in the background. On
-  Cloud Run, an instance that sleeps between requests evaluates nothing.
+  Cloud Run, an instance that sleeps between requests evaluates nothing. For dashboards alone, set
+  `publish = false`: the module then creates nothing and outputs `dashboard_json` for a file.
 - The projects to watch, in `metrics_project_id`'s metrics scope.
 - The provider's own credential, in the root: a Grafana service account token, never in Terraform's
   state or files.
@@ -39,6 +40,7 @@ module "platform" {
 | Setting | Default | Override (in the root's tfvars) |
 |---|---|---|
 | Google data source | Cloud Monitoring as `google-metrics`, without a key | `metrics_datasource_uid` |
+| Created in Grafana | yes | `publish = false` only outputs `dashboard_json` |
 | Logs data source | none | `logs_datasource_uid` |
 | Delivery | Grafana's policy is left alone, so nothing here notifies anyone | `delivery` |
 | Canary | Cloud Run's log entries, over 30 minutes | `canary_query` |
@@ -169,6 +171,7 @@ Nothing here holds data and an apply recreates it, so there is no deletion prote
 | metrics_datasource_uid | Uid given to the Cloud Monitoring data source. Pass it to grafana/service as datasource.uid. | `string` | `"google-metrics"` | no |
 | name_override | Verbatim title, only for adopting a dashboard and rules that predate the naming convention (ADR-0013). Leave null for new ones. | `string` | `null` | no |
 | nat_gateways | Cloud NAT gateways, keyed by a stable name. The value is the gateway's name. Each gets a priority 2 alert when it drops traffic for want of ports: new outgoing connections then fail at random. | `map(string)` | `{}` | no |
+| publish | Create the data sources, dashboard, alerts and delivery in Grafana. Set false for a Grafana that reads its dashboards from files and evaluates no alerts, such as one that runs only while someone looks at it: the module then creates nothing and dashboard_json holds the dashboard, without its list of alerts. | `bool` | `true` | no |
 | routing | Who hears about the platform's own alerts, as in grafana/service: page_up_to is the highest priority that pages, notify_up_to the highest that posts, and reach caps both (page, post or none). | ```object({ reach = optional(string, "page") page_up_to = optional(number, 1) notify_up_to = optional(number, 2) })``` | `{}` | no |
 
 ## Outputs
@@ -176,7 +179,8 @@ Nothing here holds data and an apply recreates it, so there is no deletion prote
 | Name | Description |
 | ---- | ----------- |
 | alert_queries | Every alert's PromQL, by key, to run by hand against data with a known answer. |
+| dashboard_json | The dashboard as JSON, for a Grafana that reads dashboards from files (publish = false). Null when enabled is false. |
 | dashboard_url | Address of the platform dashboard, or null when enabled is false. |
-| datasource | What grafana/service takes as its datasource input, or null when enabled is false. |
+| datasource | What grafana/service takes as its datasource input, or null when enabled is false. With publish = false the data source is yours to create, under this uid. |
 | folder_uid | Folder of the platform dashboard and rules, or null when enabled is false. |
 <!-- END_TF_DOCS -->

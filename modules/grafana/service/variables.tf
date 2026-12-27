@@ -24,6 +24,13 @@ variable "enabled" {
   nullable    = false
 }
 
+variable "publish" {
+  description = "Create the dashboard and alerts in Grafana. Set false for a Grafana that reads its dashboards from files and evaluates no alerts, such as one that runs only while someone looks at it: the module then creates nothing and dashboard_json holds the dashboard, without its list of alerts."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
 variable "name_override" {
   description = "Verbatim title, only for adopting a dashboard and rules that predate the naming convention (ADR-0013). Leave null for new ones."
   type        = string

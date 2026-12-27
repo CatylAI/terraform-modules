@@ -38,10 +38,19 @@ module "api_dashboard" {
 | Latency alert | none; it takes 20 requests in the hour | `thresholds.latency_p95_ms`, `thresholds.latency_min_requests` |
 | No-traffic alert | off | `thresholds.expect_traffic` |
 | SLO and burn-rate alerts | none | `slo` |
+| Created in Grafana | yes | `publish = false` only outputs `dashboard_json` |
 | Who is paged | priority 1 pages, 1 and 2 are posted | `routing`; `reach = "post"` outside production |
 | How far behind now alerts read | 4 minutes, as late as Google publishes | `evaluation_delay_seconds`, 0 for Prometheus |
 | Platform, database, queue and job alerts | none | `cloud_run`, `databases`, `subscriptions`, `jobs` |
 | Business alerts and panels | none | `alerts`, `panels`, `log_events` |
+
+## Without a running Grafana
+
+`publish = false` creates nothing in Grafana. `dashboard_json` then holds the dashboard, to be written
+where Grafana reads its dashboards from: a [provisioning](https://grafana.com/docs/grafana/latest/administration/provisioning/#dashboards)
+directory. Use it for a Grafana that starts only when someone opens it. Such a Grafana evaluates no
+alerts, so put them in Cloud Monitoring with [`gcp/monitoring`](../../gcp/monitoring/README.md). The root
+still needs `provider "grafana" {}`, but no address or credential.
 
 ## The alerts
 
@@ -170,6 +179,7 @@ else is not deleted.
 | log_events | Named log events to chart, keyed by the title shown: metric is the PromQL name of a log-based metric, such as an entry of gcp/logging's metric_promql_names, and resource_type the kind of resource that writes the line. Google refuses the query without it. | ```map(object({ metric = string resource_type = optional(string, "cloud_run_revision") }))``` | `{}` | no |
 | name_override | Verbatim title, only for adopting a dashboard and rules that predate the naming convention (ADR-0013). Leave null for new ones. | `string` | `null` | no |
 | panels | Further dashboard groups, placed after the built-in ones. Each query has a PromQL expr and a legend, where {{label}} names a label. type is timeseries (default), bars, stat, or top for a ranked list. Use $__interval as the window, or $window (the period chosen at the top of the dashboard) for stat and top. unit is a Grafana unit id. | ```list(object({ title = string panels = list(object({ title = string description = optional(string, "") type = optional(string, "timeseries") unit = optional(string, "short") queries = list(object({ expr = string legend = optional(string, "") })) })) }))``` | `[]` | no |
+| publish | Create the dashboard and alerts in Grafana. Set false for a Grafana that reads its dashboards from files and evaluates no alerts, such as one that runs only while someone looks at it: the module then creates nothing and dashboard_json holds the dashboard, without its list of alerts. | `bool` | `true` | no |
 | release | Version now deployed, shown beside the release panels; null for none. | `string` | `null` | no |
 | routing | Who hears about an alert, by its priority (1 outage to 4 informational). page_up_to is the highest priority that pages, notify_up_to the highest that posts. reach caps both: page, post (never page) or none. An alert whose query fails is posted whatever its priority. Set reach = "post" in a non-production root. The module only labels the alerts; grafana/platform delivers them. | ```object({ reach = optional(string, "page") page_up_to = optional(number, 1) notify_up_to = optional(number, 2) })``` | `{}` | no |
 | service_kind | What the service is: api, tool-server, agent, gateway or frontend. Sets the order of the dashboard; it hides nothing. | `string` | `"api"` | no |
@@ -183,8 +193,9 @@ else is not deleted.
 
 | Name | Description |
 | ---- | ----------- |
-| alert_names | Every alert's title, by key. The key is also its alert label. Empty when enabled is false. |
+| alert_names | Every alert's title, by key. The key is also its alert label. Empty when enabled or publish is false. |
 | alert_queries | Every alert's PromQL, by key, to run by hand against data with a known answer. A query that matches nothing looks exactly like a healthy one. |
+| dashboard_json | The dashboard as JSON, for a Grafana that reads dashboards from files (publish = false). Null when enabled is false. |
 | dashboard_uid | Dashboard uid, or null when enabled is false. |
 | dashboard_url | Full address of the dashboard, or null when enabled is false. |
 | folder_uid | Folder that holds the dashboard and rules, or null when enabled is false. |
