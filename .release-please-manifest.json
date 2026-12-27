@@ -21,6 +21,6 @@
   "modules/github/org-settings": "0.2.1",
   "modules/github/repository": "0.2.1",
   "modules/github/repository-environment": "0.2.0",
-  "modules/grafana/platform": "0.0.0",
+  "modules/grafana/platform": "0.1.0",
   "modules/grafana/service": "0.0.0"
 }
