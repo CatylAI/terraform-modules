@@ -38,9 +38,10 @@
 | [0020](0020-unauthenticated-via-invoker-iam-disabled.md) | Unauthenticated Cloud Run turns the invoker check off instead of granting allUsers | Accepted, amended by ADR-0025 |
 | [0021](0021-two-zones-by-default.md) | Redundancy across zones is a safety default; a second region is capacity | Accepted |
 | [0022](0022-binary-authorization-by-default.md) | Compute modules enforce the project's Binary Authorization policy by default | Accepted |
-| [0023](0023-github-security-defaults.md) | GitHub modules default to the strict values; bypasses are MS-5.3 openings | Accepted |
+| [0023](0023-github-security-defaults.md) | GitHub modules default to the strict values; bypasses are MS-5.3 openings | Accepted, amended by ADR-0036 |
 | [0025](0025-unauthenticated-on-internal-only-ingress.md) | The invoker check can also be off behind internal-only ingress | Accepted |
 | [0026](0026-retire-registry-mirrors.md) | Registry mirrors are retired; git tags are the only published form | Accepted |
 | [0027](0027-observability-providers-share-one-core.md) | Datadog and Grafana modules share one interface and one provider-neutral core | Accepted |
 | [0028](0028-grafana-reads-google-as-itself.md) | Grafana reads Google Cloud with its own identity, and monitoring is itself monitored | Accepted |
 | [0035](0035-choose-the-cloud-run-image-owner.md) | The caller chooses who owns a Cloud Run image; the pipeline stays the default | Accepted |
+| [0036](0036-repository-dependabot-security-updates.md) | github/repository can manage Dependabot security updates; unmanaged by default | Accepted |

@@ -37,6 +37,7 @@ and are never derived from `context`.
 | Ruleset bypass | nobody | `default_branch_ruleset = { bypass_actors = { <name> = { actor_type, actor_id, bypass_mode } } }`. `bypass_mode = "always"` also needs `justification`, at least 20 characters (MS-5.3) |
 | Secret scanning and push protection | on | `security = { secret_scanning = false, secret_scanning_push_protection = false }` on a private repository without GitHub Secret Protection |
 | Vulnerability (Dependabot) alerts | on | `security = { vulnerability_alerts = false }` |
+| Dependabot security updates (the pull requests) | not managed: the repository keeps its current setting | `security = { dependabot_security_updates = false }` where another tool opens dependency pull requests; `true` needs vulnerability alerts on. Read the section below first |
 | Destroy | archives the repository and keeps its history | `deletion_protection = { enabled = false }` deletes it on destroy |
 | Features | issues on; projects, wiki, discussions, template off | `features = { wiki = true }` |
 | Merging | all three methods; auto-merge off; head branch deleted after merge | `merge = { allow_merge_commit = false, ... }` |
@@ -105,8 +106,24 @@ on a public repository GitHub manages it itself.
 Where an organisation enforces a security configuration (secret scanning, push protection,
 Dependabot alerts and security updates, private vulnerability reporting), GitHub rejects
 per-repository changes to those features. This module leaves them to that configuration and
-manages only what it doesn't cover, which is why it has no Dependabot security-updates resource
-(ADR-0023).
+manages only what it doesn't cover (ADR-0023).
+
+### Dependabot security updates
+
+`security.dependabot_security_updates` is null by default: the module creates no resource and the
+repository keeps whatever setting it has (ADR-0036). Leave it null where the organisation enforces
+a security configuration, because GitHub rejects the change there.
+
+- `false` turns Dependabot's security-update pull requests off, for example where Renovate or
+  another tool opens dependency pull requests. Vulnerability alerts stay on, so that tool can
+  still read them.
+- `true` turns them on. It requires `vulnerability_alerts = true`, enforced by validation, and the
+  module turns alerts on before updates.
+
+Going back from `true` or `false` to null destroys the resource, and the provider's destroy turns
+security updates **off**. To stop managing the setting and keep it on, remove the resource from
+state first. An organisation's setting for new repositories (`github/org-settings`) does not
+change repositories that already exist; set this input on each of them.
 
 ### No secrets
 
@@ -145,7 +162,8 @@ shows no changes:
 - `features`, `merge` and `contributions`, matched to the live settings
 - `initial_commit = { enabled = false }`: import records `auto_init = false`
 - `security`: on a private repository without Secret Protection, turn scanning and push
-  protection off
+  protection off. Leave `dependabot_security_updates` null to keep the live setting, or set it and
+  import the resource
 - `default_branch_ruleset`: `{ enabled = false }` where an organisation ruleset already protects
   the branch, otherwise matched to the live repository ruleset (import it by id)
 - `labels` and `actions_variables`, keyed as you want them in state
@@ -158,6 +176,10 @@ import {
 import {
   to = module.orders_service.github_repository_vulnerability_alerts.this[0]
   id = "orders-service"
+}
+import {
+  to = module.orders_service.github_repository_dependabot_security_updates.this[0]
+  id = "orders-service" # only when security.dependabot_security_updates is set
 }
 import {
   to = module.orders_service.github_issue_label.this["agent-ready"]
@@ -216,6 +238,7 @@ creating it fails.
 | [github_actions_variable.this](https://registry.terraform.io/providers/integrations/github/latest/docs/resources/actions_variable) | resource |
 | [github_issue_label.this](https://registry.terraform.io/providers/integrations/github/latest/docs/resources/issue_label) | resource |
 | [github_repository.this](https://registry.terraform.io/providers/integrations/github/latest/docs/resources/repository) | resource |
+| [github_repository_dependabot_security_updates.this](https://registry.terraform.io/providers/integrations/github/latest/docs/resources/repository_dependabot_security_updates) | resource |
 | [github_repository_ruleset.this](https://registry.terraform.io/providers/integrations/github/latest/docs/resources/repository_ruleset) | resource |
 | [github_repository_vulnerability_alerts.this](https://registry.terraform.io/providers/integrations/github/latest/docs/resources/repository_vulnerability_alerts) | resource |
 | [github_repository.this](https://registry.terraform.io/providers/integrations/github/latest/docs/data-sources/repository) | data source |
@@ -239,7 +262,7 @@ creating it fails.
 | labels | Issue labels keyed by a stable name. name defaults to the key; set it to rename a label in place without losing it from issues. color is six hex digits with no leading '#'. Additive: labels not listed here are left alone. | ```map(object({ name = optional(string) color = string description = optional(string, "") }))``` | `{}` | no |
 | merge | Pull request merge settings. All three merge methods allowed, auto-merge off, head branches deleted after merge. Title and message values follow the GitHub API. | ```object({ allow_merge_commit = optional(bool, true) allow_squash_merge = optional(bool, true) allow_rebase_merge = optional(bool, true) allow_auto_merge = optional(bool, false) allow_update_branch = optional(bool, false) delete_branch_on_merge = optional(bool, true) merge_commit_title = optional(string, "MERGE_MESSAGE") merge_commit_message = optional(string, "PR_TITLE") squash_merge_commit_title = optional(string, "COMMIT_OR_PR_TITLE") squash_merge_commit_message = optional(string, "COMMIT_MESSAGES") })``` | `{}` | no |
 | repository_name | Repository name when it is not kebab-case, for example .github or a mixed-case name, so an existing repository is adopted by import with no rename. GitHub's rule: letters, digits, '.', '-' and '_', at most 100 characters. Null uses name. | `string` | `null` | no |
-| security | Security features. Vulnerability alerts, secret scanning and push protection are on. On a private or internal repository, secret scanning and push protection need GitHub Secret Protection or Advanced Security on the owner's plan, and the API rejects them otherwise: turn both off explicitly there. With both off, the module stops managing them and leaves GitHub's current setting as it is. advanced_security is null (not sent) by default; set it only for a private or internal repository on the older, combined Advanced Security licence. With split licensing (Secret Protection and Code Security sold separately) the API rejects it. | ```object({ vulnerability_alerts = optional(bool, true) secret_scanning = optional(bool, true) secret_scanning_push_protection = optional(bool, true) advanced_security = optional(bool) })``` | `{}` | no |
+| security | Security features. Vulnerability alerts, secret scanning and push protection are on. On a private or internal repository, secret scanning and push protection need GitHub Secret Protection or Advanced Security on the owner's plan, and the API rejects them otherwise: turn both off explicitly there. With both off, the module stops managing them and leaves GitHub's current setting as it is. advanced_security is null (not sent) by default; set it only for a private or internal repository on the older, combined Advanced Security licence. With split licensing (Secret Protection and Code Security sold separately) the API rejects it. dependabot_security_updates is null (not managed) by default: the repository keeps its current setting. Set false where another tool opens dependency pull requests, true for Dependabot's security-update pull requests; true needs vulnerability_alerts = true. Where the organisation enforces a security configuration, leave it null: the API rejects the change (ADR-0036). | ```object({ vulnerability_alerts = optional(bool, true) secret_scanning = optional(bool, true) secret_scanning_push_protection = optional(bool, true) advanced_security = optional(bool) dependabot_security_updates = optional(bool) })``` | `{}` | no |
 | topics | Repository topics. Not derived from context (ADR-0016). An empty set leaves the repository's existing topics alone. | `set(string)` | `[]` | no |
 
 ## Outputs

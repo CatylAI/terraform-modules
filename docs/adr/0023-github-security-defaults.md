@@ -1,6 +1,6 @@
 # ADR-0023: GitHub modules default to the strict values; bypasses are MS-5.3 openings
 
-Status: Accepted
+Status: Accepted, amended by ADR-0036
 Decided by: lead, 2026-12-09 (from the GitHub module audit of 2026-12-09); the mechanisms were
 chosen in the implementing change
 

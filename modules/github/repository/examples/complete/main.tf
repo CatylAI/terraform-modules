@@ -44,12 +44,15 @@ module "repository" {
   initial_commit = { enabled = true }
 
   # A private repository on the older, combined Advanced Security licence. With split licensing
-  # (GitHub Secret Protection), leave advanced_security unset.
+  # (GitHub Secret Protection), leave advanced_security unset. Dependabot security updates are off
+  # because another tool opens dependency pull requests; alerts stay on for it to read. Leave
+  # dependabot_security_updates unset to keep the repository's current setting.
   security = {
     vulnerability_alerts            = true
     secret_scanning                 = true
     secret_scanning_push_protection = true
     advanced_security               = true
+    dependabot_security_updates     = false
   }
 
   default_branch_ruleset = {
