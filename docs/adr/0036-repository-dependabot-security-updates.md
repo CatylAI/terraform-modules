@@ -1,8 +1,8 @@
 # ADR-0036: github/repository can manage Dependabot security updates; unmanaged by default
 
 Status: Accepted
-Decided by: proposed by the agent session that added the input; the maintainer accepts it by
-merging this change. Amends ADR-0023
+Decided by: the maintainer, 2026-12-29, who asked for the setting and for this change to be merged
+once green; drafted by the agent session that added the input. Amends ADR-0023
 
 ## Context
 
