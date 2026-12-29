@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/CatylAI/terraform-modules/compare/github-repository-v0.2.1...github-repository-v0.3.0) (2026-12-29)
+
+
+### Features
+
+* **github-repository:** manage Dependabot security updates ([#119](https://github.com/CatylAI/terraform-modules/issues/119)) ([a9b0e86](https://github.com/CatylAI/terraform-modules/commit/a9b0e862dcc391e16df23b3056b8e47ba9f2683e))
+
 ## [0.2.1](https://github.com/CatylAI/terraform-modules/compare/github-repository-v0.2.0...github-repository-v0.2.1) (2026-12-27)
 
 
