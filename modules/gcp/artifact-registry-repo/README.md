@@ -7,7 +7,7 @@ upstream registry such as Docker Hub. It follows
 
 ```hcl
 module "orders_images" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/artifact-registry-repo?ref=gcp-artifact-registry-repo-v0.4.0" # x-release-please-version
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/artifact-registry-repo?ref=gcp-artifact-registry-repo-v0.4.1" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "images"      # id: <tenant>-<environment>-<component>-images
@@ -58,7 +58,7 @@ A public repository is not offered. It would be an MS-5.3 opening, and no consum
 
 ```hcl
 module "docker_hub" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/artifact-registry-repo?ref=gcp-artifact-registry-repo-v0.4.0" # x-release-please-version
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/artifact-registry-repo?ref=gcp-artifact-registry-repo-v0.4.1" # x-release-please-version
 
   context    = local.context
   name       = "docker-hub"
