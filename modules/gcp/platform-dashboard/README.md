@@ -7,7 +7,7 @@ follows [the module standard](../../../docs/spec/module-standard.md).
 
 ```hcl
 module "overview" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/platform-dashboard?ref=gcp-platform-dashboard-v0.1.1" # x-release-please-version
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/platform-dashboard?ref=gcp-platform-dashboard-v0.1.2" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "overview"
