@@ -31,34 +31,36 @@ module "layout" {
   panels         = { for k, p in local.panels : k => { type = p.type, height = p.height } }
 }
 
+# Google leaves a field out when it stores the default, and adds an empty text style. Writing them any
+# other way would show every dashboard as changed in every plan.
 locals {
   widgets = { for k in keys(module.layout.shown) : k => merge(
     { title = replace(local.panels[k].title, "$window", var.window) },
-    { for name, v in { xyChart = {
+    { for name, v in { xyChart = merge({
       dataSets = [for q in local.queries[k] : {
         timeSeriesQuery = q.source
         plotType        = local.panels[k].type == "bars" ? "STACKED_BAR" : "LINE"
         legendTemplate  = q.legend
         targetAxis      = "Y1"
       }]
+      yAxis = { scale = "LINEAR" }
+      },
       # Google draws a chart's thresholds in one color, so only the limit itself, not the early warning.
-      thresholds = [for v in local.panels[k].crit[*] : { value = v, targetAxis = "Y1" }]
-      yAxis      = { scale = "LINEAR" }
-    } } : name => v if contains(["timeseries", "bars"], local.panels[k].type) },
-    { for q in local.panels[k].type == "stat" ? local.queries[k] : [] : "scorecard" => {
-      timeSeriesQuery = q.source
-      blankView       = {}
-      thresholds = concat(
+      { for v in local.panels[k].crit[*] : "thresholds" => [{ value = v, targetAxis = "Y1" }] },
+    ) } : name => v if contains(["timeseries", "bars"], local.panels[k].type) },
+    { for q in local.panels[k].type == "stat" ? local.queries[k] : [] : "scorecard" => merge(
+      { timeSeriesQuery = q.source, blankView = {} },
+      { for name, v in { thresholds = concat(
         [for v in local.panels[k].warn[*] : { color = "YELLOW", direction = "ABOVE", value = v }],
         [for v in local.panels[k].crit[*] : { color = "RED", direction = "ABOVE", value = v }],
         [for v in q.floor[*] : { color = "RED", direction = "BELOW", value = v }],
-      )
-    } },
+      ) } : name => v if length(v) > 0 },
+    ) },
     { for name, v in { timeSeriesTable = {
       dataSets            = [for q in local.queries[k] : { timeSeriesQuery = q.source }]
       metricVisualization = local.panels[k].type == "top" ? "BAR" : "NUMBER"
     } } : name => v if contains(["top", "matrix"], local.panels[k].type) },
-    { for name, v in { text = { content = local.panels[k].text, format = "MARKDOWN" } } : name => v if local.panels[k].type == "text" },
+    { for name, v in { text = { content = local.panels[k].text, format = "MARKDOWN", style = {} } } : name => v if local.panels[k].type == "text" },
     { for name, v in { logsPanel = {
       filter        = local.panels[k].filter
       resourceNames = [for p in local.panels[k].project_id[*] : "projects/${p}"]
@@ -68,14 +70,14 @@ locals {
 
   # The shared layout is 24 columns wide and Google's grid 48, so every size doubles.
   tiles = flatten([for s in module.layout.sections : concat(
-    [jsonencode({ yPos = 2 * s.row, width = 48, height = 3, widget = { title = s.title, sectionHeader = { dividerBelow = false } } })],
-    [for k in s.panels : jsonencode({
-      xPos   = 2 * module.layout.shown[k].x
-      yPos   = 2 * module.layout.shown[k].y
-      width  = 2 * module.layout.shown[k].w
-      height = 2 * module.layout.shown[k].h
-      widget = local.widgets[k]
-    })],
+    [jsonencode(merge(
+      { for name, v in { yPos = 2 * s.row } : name => v if v > 0 },
+      { width = 48, height = 3, widget = { title = s.title, sectionHeader = {} } },
+    ))],
+    [for k in s.panels : jsonencode(merge(
+      { for name, v in { xPos = 2 * module.layout.shown[k].x, yPos = 2 * module.layout.shown[k].y } : name => v if v > 0 },
+      { width = 2 * module.layout.shown[k].w, height = 2 * module.layout.shown[k].h, widget = local.widgets[k] },
+    ))],
   )])
 
   # The tiles differ in shape, which a Terraform list cannot hold, so they are joined as text.
