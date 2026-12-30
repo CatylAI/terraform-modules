@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Tests the module index check of scripts/check_invariants.py (MS-10.10) on throwaway copies of the two
-lists. The other invariants are proven by breaking them in a scratch copy of a module."""
+"""Tests two checks of scripts/check_invariants.py on throwaway copies: the module index (MS-10.10) and
+the root template's agent guidance (MS-11.6). The other invariants are proven by breaking them in a
+scratch copy of a module."""
 
 import json
+import re
 import shutil
 import sys
 import tempfile
@@ -103,6 +105,83 @@ class ModuleIndex(unittest.TestCase):
     def test_missing_index(self):
         (self.root / "docs/index.md").unlink()
         self.assert_fails("docs/index.md: missing")
+
+
+class RootTemplate(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        self.template = self.root / check_invariants.TEMPLATE
+        shutil.copytree(check_invariants.ROOT / check_invariants.TEMPLATE, self.template)
+        self.addCleanup(setattr, check_invariants, "ROOT", check_invariants.ROOT)
+        check_invariants.ROOT = self.root
+
+    def edit(self, name, old, new):
+        text = (self.template / name).read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        (self.template / name).write_text(text.replace(old, new), encoding="utf-8")
+
+    def failures(self):
+        check_invariants.failures.clear()
+        check_invariants.check_root_template()
+        found = list(check_invariants.failures)
+        check_invariants.failures.clear()
+        return found
+
+    def assert_fails(self, rule, *fragments):
+        found = self.failures()
+        self.assertEqual(len(found), len(fragments), found)
+        for line, fragment in zip(found, fragments):
+            self.assertIn(rule, line)
+            self.assertIn(fragment, line)
+
+    def test_the_template_as_shipped_passes(self):
+        self.assertEqual(self.failures(), [])
+
+    def test_guidance_removed(self):
+        (self.template / "CLAUDE.md").unlink()
+        self.assert_fails("MS-11.6", "missing CLAUDE.md")
+
+    def test_another_template_file_removed(self):
+        (self.template / "scripts/tf.sh").unlink()
+        self.assert_fails("MS-11.6", "missing scripts/tf.sh")
+
+    def test_readme_that_no_longer_mentions_the_guidance(self):
+        self.edit("README.md", "CLAUDE.md", "the rules file")
+        self.assert_fails("MS-11.6", "README.md: does not mention CLAUDE.md")
+
+    def test_guidance_without_the_index(self):
+        self.edit("CLAUDE.md", "/blob/main/docs/index.md", "/blob/main/docs/")
+        self.assert_fails("MS-11.6", "does not name https://github.com/CatylAI/terraform-modules/blob/main/docs/index.md")
+
+    def test_guidance_without_the_source_form(self):
+        self.edit("CLAUDE.md", "?ref=<provider>-<name>-vX.Y.Z", "?ref=main")
+        self.assert_fails("MS-11.6", "does not name git::https://")
+
+    def test_guidance_without_the_script(self):
+        self.edit("CLAUDE.md", "scripts/tf.sh <env> <command>", "terraform")
+        self.assert_fails("MS-11.6", "does not name scripts/tf.sh <env> <command>")
+
+    def test_guidance_without_a_place_to_ask_for_a_module(self):
+        self.edit("CLAUDE.md", "terraform-modules/issues", "terraform-modules")
+        self.assert_fails("MS-11.6", "does not name https://github.com/CatylAI/terraform-modules/issues")
+
+    def test_rule_without_an_enforcer(self):
+        self.edit("CLAUDE.md", "prerequisites and inputs. (review)", "prerequisites and inputs.")
+        self.assert_fails("MS-11.6", "rule 1 does not name its enforcer")
+
+    def test_rule_enforced_by_the_script_passes(self):
+        self.edit("CLAUDE.md", "prerequisites and inputs. (review)", "prerequisites and inputs. (`scripts/tf.sh`: exit 78)")
+        self.assertEqual(self.failures(), [])
+
+    def test_guidance_with_no_rules(self):
+        text = (self.template / "CLAUDE.md").read_text(encoding="utf-8")
+        (self.template / "CLAUDE.md").write_text(re.sub(r"(?m)^(\d+)\. ", "- ", text), encoding="utf-8")
+        self.assert_fails("MS-11.6", "has no numbered rules")
+
+    def test_markdown_that_names_the_organisation(self):
+        self.edit("CLAUDE.md", "Rules for a coding agent", "Rules at CatylAI for a coding agent")
+        self.assert_fails("MS-15.1", "CLAUDE.md: line 3 names the organisation")
 
 
 if __name__ == "__main__":

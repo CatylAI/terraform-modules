@@ -7,6 +7,9 @@ Decisions are in `docs/adr/`. This repository is public (ADR-0014). CatylAI's in
 and organisation values live in CatylAI's private docs repository, under
 `plans/terraform-modules/`. Never copy internal values back into this repository.
 
+This file is about building modules. The rules for an agent working in a consumer root are
+`templates/root-gcp/CLAUDE.md`, which a root copies with the template (MS-11.6).
+
 ## The gate
 
 ```bash
@@ -18,7 +21,8 @@ It runs, in order:
 
 - tools and the exact Terraform version (`.terraform-version`)
 - fmt
-- invariants (`scripts/check_invariants.py`), and the tests of its module index check
+- invariants (`scripts/check_invariants.py`), and the tests of its module index and root template
+  checks
 - interface: each module's inputs and outputs against its last release tag
   (`scripts/check_interface.py`), and that script's tests
 - releases: the release-please manifest and the pins in READMEs and examples against the release tags

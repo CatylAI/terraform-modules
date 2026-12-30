@@ -10,6 +10,12 @@ The consumer root template (module-standard MS-11, ADR-0003). Copy this director
 3. Give the stack its own service account, scoped by IAM condition to its state prefix.
 4. Replace the example module call in `main.tf`. Commit `.terraform.lock.hcl` after the first
    `init`.
+5. Keep `CLAUDE.md` in the copy. It is the rules a coding agent follows in the root: look the need
+   up in the [module index](https://github.com/CatylAI/terraform-modules/blob/main/docs/index.md)
+   before writing a `resource` block, pin modules by release tag, go through `scripts/tf.sh`, and
+   ask for a module when none fits. If the repository already has a `CLAUDE.md` above this
+   directory, leave this one where it is: the nearest file applies to the root. `cp -R` copies it;
+   a copy that names files one by one must name it.
 
 Always go through the script:
 

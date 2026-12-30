@@ -46,6 +46,29 @@ INTERNAL_IDS = re.compile(
     r"|state_stacks|aft-networking|ct-management|catyl\.ai",
     re.IGNORECASE,
 )
+# MS-11.6: what a root copied from the template must receive. CLAUDE.md is the agent guidance.
+TEMPLATE = "templates/root-gcp"
+TEMPLATE_FILES = (
+    ".terraform-version",
+    "CLAUDE.md",
+    "README.md",
+    "envs/common.tfvars",
+    "locals.tf",
+    "main.tf",
+    "outputs.tf",
+    "providers.tf",
+    "scripts/tf.sh",
+    "variables.tf",
+    "versions.tf",
+)
+# What the guidance must point at: the index, the pinned source form, the script, where a gap goes.
+GUIDANCE_NAMES = (
+    f"https://{OWN_SOURCE}/blob/main/docs/index.md",
+    f"git::https://{OWN_SOURCE}.git//modules/<provider>/<name>?ref=<provider>-<name>-vX.Y.Z",
+    "scripts/tf.sh <env> <command>",
+    f"https://{OWN_SOURCE}/issues",
+)
+ENFORCER = re.compile(r"\((?:review|`scripts/tf\.sh`[^()]*|CI\b[^()]*)\)")
 SECRET_NAME = re.compile(r"(password|passwd|secret|token|private_key)", re.IGNORECASE)
 
 failures: list[str] = []
@@ -437,6 +460,39 @@ def check_module_index() -> None:
             fail("MS-10.10", name, f"no row for {module}; every released module is listed")
 
 
+def check_root_template() -> None:
+    """MS-11.6: the template ships its agent guidance, and the guidance stays usable: it names the
+    index, the source form, the script and where a gap is filed, every numbered rule names what
+    enforces it, and no Markdown in the template names the organisation (MS-15.1)."""
+    template = ROOT / TEMPLATE
+    for name in TEMPLATE_FILES:
+        if not (template / name).is_file():
+            fail("MS-11.6", TEMPLATE, f"missing {name}; a root copied from the template would lack it")
+    for f in sorted(template.rglob("*.md")):
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            if ORG_STRINGS.search(line.replace(OWN_SOURCE, "")):
+                fail("MS-15.1", f, f"line {n} names the organisation; use a neutral value (acme, example.com)")
+    readme = template / "README.md"
+    if readme.is_file() and "CLAUDE.md" not in readme.read_text(encoding="utf-8"):
+        fail("MS-11.6", readme, "does not mention CLAUDE.md, so the copy steps would leave it behind")
+    guidance = template / "CLAUDE.md"
+    if not guidance.is_file():
+        return
+    text = guidance.read_text(encoding="utf-8")
+    for needed in GUIDANCE_NAMES:
+        if needed not in text:
+            fail("MS-11.6", guidance, f"does not name {needed}")
+    rules = re.split(r"(?m)^(?=\d+\. )", text)[1:]
+    if not rules:
+        fail("MS-11.6", guidance, "has no numbered rules")
+    for rule in rules:
+        # A rule ends at the first unindented line after it.
+        body = re.split(r"(?m)^(?=\S)", rule, maxsplit=2)[1]
+        if not ENFORCER.search(body):
+            number = body.split(".", 1)[0]
+            fail("MS-11.6", guidance, f"rule {number} does not name its enforcer: (review), (`scripts/tf.sh` ...) or (CI ...)")
+
+
 def check_trivyignore() -> None:
     """MS-9.4: every suppression is path-scoped and carries a statement. Parsed without a YAML
     library: each `- id:` entry must be followed, before the next entry, by `paths:` and
@@ -485,6 +541,7 @@ def main() -> int:
     check_twin_resources()
     check_release_config()
     check_module_index()
+    check_root_template()
     check_trivyignore()
     check_adr_index()
 
@@ -492,7 +549,7 @@ def main() -> int:
         print("\n".join(failures))
         print(f"\ninvariants: {len(failures)} failed")
         return 1
-    print(f"invariants: ok ({len(public_modules())} public module(s), contracts, release config, module index, ADR index)")
+    print(f"invariants: ok ({len(public_modules())} public module(s), contracts, release config, module index, root template, ADR index)")
     return 0
 
 
