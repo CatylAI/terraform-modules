@@ -31,8 +31,8 @@ module "layout" {
   panels         = { for k, p in local.panels : k => { type = p.type, height = p.height } }
 }
 
-# Google leaves a field out when it stores the default, and adds an empty text style. Writing them any
-# other way would show every dashboard as changed in every plan.
+# Google leaves a field out when it stores the default, a threshold of 0 included, and adds an empty
+# text style. Writing them any other way would show every dashboard as changed in every plan.
 locals {
   widgets = { for k in keys(module.layout.shown) : k => merge(
     { title = replace(local.panels[k].title, "$window", var.window) },
@@ -46,14 +46,14 @@ locals {
       yAxis = { scale = "LINEAR" }
       },
       # Google draws a chart's thresholds in one color, so only the limit itself, not the early warning.
-      { for v in local.panels[k].crit[*] : "thresholds" => [{ value = v, targetAxis = "Y1" }] },
+      { for v in local.panels[k].crit[*] : "thresholds" => [merge({ targetAxis = "Y1" }, { for x in [v] : "value" => x if x != 0 })] },
     ) } : name => v if contains(["timeseries", "bars"], local.panels[k].type) },
     { for q in local.panels[k].type == "stat" ? local.queries[k] : [] : "scorecard" => merge(
       { timeSeriesQuery = q.source, blankView = {} },
       { for name, v in { thresholds = concat(
-        [for v in local.panels[k].warn[*] : { color = "YELLOW", direction = "ABOVE", value = v }],
-        [for v in local.panels[k].crit[*] : { color = "RED", direction = "ABOVE", value = v }],
-        [for v in q.floor[*] : { color = "RED", direction = "BELOW", value = v }],
+        [for v in local.panels[k].warn[*] : merge({ color = "YELLOW", direction = "ABOVE" }, { for x in [v] : "value" => x if x != 0 })],
+        [for v in local.panels[k].crit[*] : merge({ color = "RED", direction = "ABOVE" }, { for x in [v] : "value" => x if x != 0 })],
+        [for v in q.floor[*] : merge({ color = "RED", direction = "BELOW" }, { for x in [v] : "value" => x if x != 0 })],
       ) } : name => v if length(v) > 0 },
     ) },
     { for name, v in { timeSeriesTable = {

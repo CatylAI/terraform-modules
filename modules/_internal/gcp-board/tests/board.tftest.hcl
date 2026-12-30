@@ -65,8 +65,8 @@ run "limits" {
   }
 
   assert {
-    condition     = jsonencode(one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "A: Left"]).scorecard.thresholds) == jsonencode([{ color = "RED", direction = "BELOW", value = 0 }]) && !can(one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "A: Up"]).scorecard.thresholds)
-    error_message = "a floor turns only its own scorecard red."
+    condition     = jsonencode(one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "A: Left"]).scorecard.thresholds) == jsonencode([{ color = "RED", direction = "BELOW" }]) && !can(one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "A: Up"]).scorecard.thresholds)
+    error_message = "a floor turns only its own scorecard red, and one of 0 is left out, as Google stores it."
   }
 }
 
@@ -110,10 +110,23 @@ run "other_widgets" {
 # Google stores none of these, so writing one would show a change in every plan.
 run "leaves_out_defaults" {
   command = plan
+  variables {
+    panels = {
+      note = { type = "text", title = "Note", text = "hello", height = 3 }
+      a    = { type = "stat", title = "A", warn = 0, crit = 0, queries = [{ expr = "up", floor = 0 }] }
+      b    = { type = "bars", title = "B", crit = 0, queries = [{ expr = "x" }] }
+      c    = { type = "stat", title = "C", queries = [{ expr = "x" }] }
+    }
+  }
 
   assert {
-    condition     = length(regexall("\"(?:xPos|yPos)\":0[,}]|\"thresholds\":\\[\\]|dividerBelow", output.dashboard_json)) == 0
-    error_message = "a position of 0, an empty list of thresholds and a heading's missing divider must be left out."
+    condition     = length(regexall("\"(?:xPos|yPos|value)\":0[,}]|\"thresholds\":\\[\\]|dividerBelow", output.dashboard_json)) == 0
+    error_message = "a position or a limit of 0, an empty list of thresholds and a heading's missing divider must be left out."
+  }
+
+  assert {
+    condition     = length(regexall("\"direction\":\"(?:ABOVE|BELOW)\"|\"targetAxis\":\"Y1\"}\\]", output.dashboard_json)) == 4
+    error_message = "a limit of 0 still draws: only its value is left out."
   }
 }
 
