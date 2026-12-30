@@ -44,3 +44,9 @@ own service account.
 Overrides layer as `common.tfvars`, then `<env>.tfvars`. The later file replaces a whole
 variable, not nested keys. So keep root variables small, as `uploads_bucket` is here, and let the
 module's optional attributes carry the defaults.
+
+To see how far an existing root is from the modules, run the audit from a checkout of the module
+repository: `python3 scripts/audit_root.py <path to this root>`. It lists the resources a module
+already covers and the module calls that are unpinned or behind, and changes nothing. Its columns
+and its limits are in
+[Auditing a root](https://github.com/CatylAI/terraform-modules/blob/main/docs/guides/auditing-a-root.md).

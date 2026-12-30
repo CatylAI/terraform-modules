@@ -145,6 +145,7 @@ step "interface tests" python3 scripts/test_check_interface.py
 step "releases" python3 scripts/check_releases.py
 step "releases tests" python3 scripts/test_check_releases.py
 step "tf.sh tests" bash scripts/test_tf_sh.sh
+step "audit_root tests" python3 scripts/test_audit_root.py
 step "module validate + test" module_tests
 step "examples validate" examples_validate
 step "template validate" template_validate
