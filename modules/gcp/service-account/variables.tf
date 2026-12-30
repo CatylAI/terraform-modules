@@ -77,7 +77,7 @@ variable "project_roles" {
 
   validation {
     condition     = alltrue([for b in values(var.project_roles) : !contains(["roles/owner", "roles/editor", "roles/viewer"], b.role)])
-    error_message = "project_roles must not grant basic roles (roles/owner, roles/editor, roles/viewer) (module-standard MS-6.3)."
+    error_message = "project_roles must not grant basic roles (roles/owner, roles/editor, roles/viewer) (module-standard MS-6.3). Use a predefined or custom role that holds only what the account needs, such as roles/logging.logWriter, or grant a role on the one resource instead."
   }
 
   # Granted on the project, each of these reaches every service account in it (or all of project
@@ -108,7 +108,7 @@ variable "impersonation" {
 
   validation {
     condition     = alltrue([for b in values(var.impersonation) : !contains(["roles/owner", "roles/editor", "roles/viewer"], b.role)])
-    error_message = "impersonation must not grant basic roles (roles/owner, roles/editor, roles/viewer) (module-standard MS-6.3)."
+    error_message = "impersonation must not grant basic roles (roles/owner, roles/editor, roles/viewer) (module-standard MS-6.3). Use one of the impersonation roles, which this grants on this service account only, such as roles/iam.serviceAccountTokenCreator."
   }
 
   validation {
