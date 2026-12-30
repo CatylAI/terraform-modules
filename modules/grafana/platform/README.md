@@ -41,12 +41,17 @@ module "platform" {
 |---|---|---|
 | Google data source | Cloud Monitoring as `google-metrics`, without a key | `metrics_datasource_uid` |
 | Created in Grafana | yes | `publish = false` only outputs `dashboard_json` |
+| Kind of data source | Cloud Monitoring | `metrics_datasource_type = "prometheus"`, with `publish = false`, for one that answers PromQL |
 | Logs data source | none | `logs_datasource_uid` |
 | Delivery | Grafana's policy is left alone, so nothing here notifies anyone | `delivery` |
 | Canary | Cloud Run's log entries, over 30 minutes | `canary_query` |
 | Watchdog | none | `delivery.watchdog_contact_point` |
 | Repeats | every 24 hours, pages every 4 | `delivery.repeat_hours`, `delivery.page_repeat_hours` |
 | Collector, log sink and NAT alerts | none | `collector`, `log_sinks`, `nat_gateways` |
+
+The same overview is available in Google's own console, with nothing to host:
+[`gcp/platform-dashboard`](../../gcp/platform-dashboard/README.md). Both draw the panels defined in one place
+(ADR-0037), so a Grafana on your own machine shows what the console shows.
 
 ## Who is told
 
@@ -140,6 +145,7 @@ Nothing here holds data and an apply recreates it, so there is no deletion prote
 | board | ../../_internal/grafana-board | n/a |
 | context | ../../_internal/context | n/a |
 | core | ../../_internal/observability | n/a |
+| panels | ../../_internal/platform-panels | n/a |
 
 ## Resources
 
@@ -167,6 +173,7 @@ Nothing here holds data and an apply recreates it, so there is no deletion prote
 | evaluation_delay_seconds | How far behind now the alerts read. Google publishes its metrics up to about four minutes late, and an alert that reads the newest minutes sees a dip that is not there. Set 0 for metrics that arrive at once. | `number` | `240` | no |
 | log_sinks | Log sinks whose export must not fail, keyed by a stable name. The value is the sink's name. Each gets a priority 2 alert when an entry cannot be delivered. | `map(string)` | `{}` | no |
 | logs_datasource_uid | Uid to give a Cloud Logging data source; null for none. Grafana must have the googlecloud-logging-datasource plugin installed, and its service account roles/logging.viewer. It serves panels only: Grafana cannot alert on it. | `string` | `null` | no |
+| metrics_datasource_type | Kind of data source metrics_datasource_uid is: stackdriver, which the module creates, or prometheus for one of your own that answers PromQL, such as a relay to Google for a Grafana on your machine. The second needs publish = false. | `string` | `"stackdriver"` | no |
 | metrics_datasource_uid | Uid given to the Cloud Monitoring data source. Pass it to grafana/service as datasource.uid. | `string` | `"google-metrics"` | no |
 | name_override | Verbatim title, only for adopting a dashboard and rules that predate the naming convention (ADR-0013). Leave null for new ones. | `string` | `null` | no |
 | nat_gateways | Cloud NAT gateways, keyed by a stable name. The value is the gateway's name. Each gets a priority 2 alert when it drops traffic for want of ports: new outgoing connections then fail at random. | `map(string)` | `{}` | no |

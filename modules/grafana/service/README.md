@@ -52,6 +52,10 @@ directory. Use it for a Grafana that starts only when someone opens it. Such a G
 alerts, so put them in Cloud Monitoring with [`gcp/monitoring`](../../gcp/monitoring/README.md). The root
 still needs `provider "grafana" {}`, but no address or credential.
 
+The same dashboard is available in Google's own console, with nothing to host:
+[`gcp/service-dashboard`](../../gcp/service-dashboard/README.md). Both draw the panels defined in one place
+(ADR-0037), so a Grafana on your own machine shows what the console shows.
+
 ## The alerts
 
 | Key | Fires when | Priority |
@@ -155,6 +159,7 @@ else is not deleted.
 | board | ../../_internal/grafana-board | n/a |
 | context | ../../_internal/context | n/a |
 | core | ../../_internal/observability | n/a |
+| panels | ../../_internal/service-panels | n/a |
 
 ## Inputs
 

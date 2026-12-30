@@ -325,3 +325,32 @@ run "databases_are_limited_to_the_projects" {
     error_message = "another environment's databases must not appear on this one's dashboard."
   }
 }
+
+run "dashboard_for_a_prometheus_relay" {
+  command = plan
+  variables {
+    publish                 = false
+    metrics_datasource_type = "prometheus"
+  }
+
+  assert {
+    condition     = alltrue([for p in jsondecode(output.dashboard_json).panels : p.datasource.type == "prometheus" && can(p.targets[0].expr) if can(p.targets)])
+    error_message = "every panel must query the prometheus data source."
+  }
+}
+
+run "rejects_metrics_datasource_type" {
+  command = plan
+  variables {
+    metrics_datasource_type = "loki"
+  }
+  expect_failures = [var.metrics_datasource_type]
+}
+
+run "rejects_publishing_on_prometheus" {
+  command = plan
+  variables {
+    metrics_datasource_type = "prometheus"
+  }
+  expect_failures = [var.metrics_datasource_type]
+}

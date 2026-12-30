@@ -2,7 +2,7 @@ output "datasource" {
   description = "What grafana/service takes as its datasource input, or null when enabled is false. With publish = false the data source is yours to create, under this uid."
   value = var.enabled ? {
     uid        = try(grafana_data_source.metrics[0].uid, var.metrics_datasource_uid)
-    type       = "stackdriver"
+    type       = var.metrics_datasource_type
     project_id = var.metrics_project_id
     logs_uid   = try(grafana_data_source.logs[0].uid, var.logs_datasource_uid)
   } : null
