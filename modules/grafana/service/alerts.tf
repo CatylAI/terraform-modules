@@ -22,7 +22,7 @@ locals {
       title       = "Requests are slow"
       summary     = "The 95th percentile was above ${ms} ms over the last hour, on ${var.thresholds.latency_min_requests} requests or more."
       action      = "Check the slowest endpoints and the dependencies' latency, then the instances' CPU and memory."
-      query       = "${local.source.to_ms} * histogram_quantile(0.95, sum by (le) (increase(${local.latency}[1h]))) and on() sum(increase(${local.all}[1h])) >= ${var.thresholds.latency_min_requests}"
+      query       = "${module.panels.queries.to_ms} * histogram_quantile(0.95, sum by (le) (increase(${local.latency}[1h]))) and on() sum(increase(${local.all}[1h])) >= ${var.thresholds.latency_min_requests}"
       op          = "gt"
       threshold   = ms
       priority    = 3

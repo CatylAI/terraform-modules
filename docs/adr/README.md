@@ -46,3 +46,4 @@
 | [0028](0028-grafana-reads-google-as-itself.md) | Grafana reads Google Cloud with its own identity, and monitoring is itself monitored | Accepted |
 | [0035](0035-choose-the-cloud-run-image-owner.md) | The caller chooses who owns a Cloud Run image; the pipeline stays the default | Accepted |
 | [0036](0036-repository-dependabot-security-updates.md) | github/repository can manage Dependabot security updates; unmanaged by default | Accepted |
+| [0037](0037-dashboards-are-defined-once.md) | Dashboards are defined once and drawn for Cloud Monitoring and Grafana | Accepted |

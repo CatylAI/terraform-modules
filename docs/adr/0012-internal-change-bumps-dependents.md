@@ -3,6 +3,7 @@
 Status: Accepted
 Decided by: Shawn LoPresto, 2026-11-17 (proposed by the lead)
 Amended by: ADR-0027 (the digest covers every `_internal` module a module calls), 2026-12-27
+Amended by: ADR-0037 (the digest follows `_internal` modules that call each other), 2026-12-30
 
 ## Context
 

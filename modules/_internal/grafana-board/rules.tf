@@ -56,7 +56,7 @@ resource "grafana_rule_group" "this" {
         description      = rule.value.action
         runbook_url      = var.runbook_url
         __dashboardUid__ = local.dashboard_uid
-        __panelId__      = tostring(local.panel_ids[contains(keys(local.shown), rule.value.panel) ? rule.value.panel : "alerts"])
+        __panelId__      = tostring(local.panel_ids[contains(keys(module.layout.shown), rule.value.panel) ? rule.value.panel : "alerts"])
       }
 
       data {

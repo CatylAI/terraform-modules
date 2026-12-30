@@ -158,10 +158,17 @@ def internal_modules() -> list[Path]:
 
 
 def internal_digest(module: Path) -> str:
-    """Hashes every _internal module the module sources, so a change to one of them releases exactly
-    its callers. context is hashed first under its bare file names, the rest under their own."""
-    source = "".join(read(f) for f in tf_files(module))
-    called = [d for d in internal_modules() if f'"../../_internal/{d.name}"' in source]
+    """Hashes every _internal module the module sources, directly or through another one, so a change
+    to one of them releases exactly its callers. context is hashed first under its bare file names, the
+    rest under their own."""
+    called: list[Path] = []
+    pending = [module]
+    while pending:
+        source = "".join(read(f) for f in tf_files(pending.pop()))
+        for d in internal_modules():
+            if d not in called and re.search(rf'"(?:\.\./\.\./_internal|\.\.)/{re.escape(d.name)}"', source):
+                called.append(d)
+                pending.append(d)
     called.sort(key=lambda d: (d != CONTEXT_MODULE, d.name))
     h = hashlib.sha256()
     for d in called:

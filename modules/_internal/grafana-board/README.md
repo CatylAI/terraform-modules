@@ -28,6 +28,12 @@ Four things here are not obvious, and each was found by running it against a rea
 | ---- | ------- |
 | grafana | >= 5.0, < 6.0 |
 
+## Modules
+
+| Name | Source | Version |
+| ---- | ------ | ------- |
+| layout | ../board-layout | n/a |
+
 ## Resources
 
 | Name | Type |

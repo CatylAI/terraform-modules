@@ -1,48 +1,18 @@
-# Three steps: the panels each section has, their positions, and their JSON.
+# The panels' JSON; _internal/board-layout decides which are shown and where.
+
+module "layout" {
+  source = "../board-layout"
+
+  sections = var.sections
+  panels   = { for k, p in var.panels : k => { type = p.type, height = p.height } }
+}
 
 locals {
-  # Text goes above a section's charts and tables below them, each across the full width. Charts share
-  # rows of two or three, and a last row that is short is stretched to fill the width.
-  above = ["text"]
-  below = ["matrix", "logs"]
-  sections = [for s in [for g in var.sections : {
-    title  = g.title
-    top    = [for b in g.blocks : b if contains(keys(var.panels), b) && contains(local.above, try(var.panels[b].type, ""))]
-    tiles  = [for b in g.blocks : b if contains(keys(var.panels), b) && !contains(concat(local.above, local.below), try(var.panels[b].type, ""))]
-    bottom = [for b in g.blocks : b if contains(keys(var.panels), b) && contains(local.below, try(var.panels[b].type, ""))]
-  }] : merge(s, { columns = length(s.tiles) == 4 ? 2 : 3 }) if length(s.top) + length(s.tiles) + length(s.bottom) > 0]
-
-  tile_height = 8
-  heights = [for s in local.sections : 1 +
-    sum(concat([0], [for b in s.top : var.panels[b].height])) +
-    ceil(length(s.tiles) / s.columns) * local.tile_height +
-    length(s.bottom) * local.tile_height
-  ]
-  tops = [for i, s in local.sections : sum(concat([0], slice(local.heights, 0, i)))]
-
-  shown = merge(flatten([for i, s in local.sections : [
-    { for j, b in s.top : b => {
-      x = 0, w = 24, h = var.panels[b].height
-      y = local.tops[i] + 1 + sum(concat([0], [for above in slice(s.top, 0, j) : var.panels[above].height]))
-    } },
-    { for j, b in s.tiles : b => {
-      # The last row holds what is left over: 1, 2 or 3 tiles.
-      w = 24 / (floor(j / s.columns) == floor((length(s.tiles) - 1) / s.columns) ? length(s.tiles) - floor(j / s.columns) * s.columns : s.columns)
-      x = (j % s.columns) * 24 / (floor(j / s.columns) == floor((length(s.tiles) - 1) / s.columns) ? length(s.tiles) - floor(j / s.columns) * s.columns : s.columns)
-      y = local.tops[i] + 1 + sum(concat([0], [for b in s.top : var.panels[b].height])) + floor(j / s.columns) * local.tile_height
-      h = local.tile_height
-    } },
-    { for j, b in s.bottom : b => {
-      x = 0, w = 24, h = local.tile_height
-      y = local.tops[i] + 1 + sum(concat([0], [for b in s.top : var.panels[b].height])) + (ceil(length(s.tiles) / s.columns) + j) * local.tile_height
-    } },
-  ]])...)
-
   ref_ids = split("", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
   datasource_ref = { type = var.datasource.type, uid = var.datasource.uid }
 
-  targets = { for b in keys(local.shown) : b => [for i, q in var.panels[b].queries : merge(
+  targets = { for b in keys(module.layout.shown) : b => [for i, q in var.panels[b].queries : merge(
     { refId = local.ref_ids[i], datasource = local.datasource_ref },
     { for k, v in {
       queryType   = "promQL"
@@ -59,7 +29,7 @@ locals {
 
   # Google's data source ignores legend formats, so series are named by a field override per query,
   # which works for both: {{label}} becomes $${__field.labels.label}.
-  names = { for b in keys(local.shown) : b => [for i, q in var.panels[b].queries : {
+  names = { for b in keys(module.layout.shown) : b => [for i, q in var.panels[b].queries : {
     matcher    = { id = "byFrameRefID", options = local.ref_ids[i] }
     properties = [{ id = "displayName", value = replace(q.legend, "/\\{\\{\\s*([A-Za-z0-9_]+)\\s*\\}\\}/", "$${__field.labels.$1}") }]
   } if q.legend != ""] }
@@ -75,13 +45,13 @@ locals {
     properties = [{ id = "color", value = { mode = "fixed", fixedColor = color } }]
   }]
 
-  limits = { for b in keys(local.shown) : b => concat(
+  limits = { for b in keys(module.layout.shown) : b => concat(
     [{ color = "green", value = null }],
     [for v in var.panels[b].warn[*] : { color = "yellow", value = v }],
     [for v in var.panels[b].crit[*] : { color = "red", value = v }],
   ) }
 
-  bodies = { for b, at in local.shown : b => merge(
+  bodies = { for b, at in module.layout.shown : b => merge(
     {
       id          = local.panel_ids[b]
       title       = var.panels[b].title
@@ -226,9 +196,9 @@ locals {
       options = [for w in ["1h", "6h", "24h", "7d", "30d"] : { selected = w == "24h", text = w, value = w }]
     }] }
     links = [{ title = "Runbook", type = "link", icon = "doc", url = var.runbook_url, targetBlank = true, tooltip = "", tags = [] }]
-    panels = concat(flatten([for i, s in local.sections : concat(
-      [jsonencode({ id = 100 + i, type = "row", title = s.title, collapsed = false, gridPos = { x = 0, y = local.tops[i], w = 24, h = 1 }, panels = [] })],
-      [for b in concat(s.top, s.tiles, s.bottom) : jsonencode(local.bodies[b])],
+    panels = concat(flatten([for i, s in module.layout.sections : concat(
+      [jsonencode({ id = 100 + i, type = "row", title = s.title, collapsed = false, gridPos = { x = 0, y = s.row, w = 24, h = 1 }, panels = [] })],
+      [for b in s.panels : jsonencode(local.bodies[b])],
     )]))
   }
 

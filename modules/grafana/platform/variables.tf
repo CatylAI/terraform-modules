@@ -59,6 +59,23 @@ variable "metrics_datasource_uid" {
   }
 }
 
+variable "metrics_datasource_type" {
+  description = "Kind of data source metrics_datasource_uid is: stackdriver, which the module creates, or prometheus for one of your own that answers PromQL, such as a relay to Google for a Grafana on your machine. The second needs publish = false."
+  type        = string
+  default     = "stackdriver"
+  nullable    = false
+
+  validation {
+    condition     = contains(["stackdriver", "prometheus"], var.metrics_datasource_type)
+    error_message = "metrics_datasource_type must be stackdriver or prometheus."
+  }
+
+  validation {
+    condition     = var.metrics_datasource_type == "stackdriver" || !var.publish
+    error_message = "metrics_datasource_type = \"prometheus\" needs publish = false: the module creates a Cloud Monitoring data source."
+  }
+}
+
 variable "logs_datasource_uid" {
   description = "Uid to give a Cloud Logging data source; null for none. Grafana must have the googlecloud-logging-datasource plugin installed, and its service account roles/logging.viewer. It serves panels only: Grafana cannot alert on it."
   type        = string
