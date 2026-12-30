@@ -176,6 +176,28 @@ run "rejects_exclusion_percent" {
   expect_failures = [var.exclusions]
 }
 
+run "rejects_exclusion_that_a_bucket_would_replace" {
+  command = plan
+  variables {
+    exclusions = { moved-audit = { description = "D.", filter = "x=1" } }
+    buckets    = { audit = { description = "D.", filter = "y=1", retention_days = 30 } }
+  }
+  expect_failures = [var.exclusions]
+}
+
+run "keeps_a_moved_key_no_bucket_uses" {
+  command = plan
+  variables {
+    exclusions = { moved-audit = { description = "D.", filter = "x=1" } }
+    buckets    = { audit = { description = "D.", filter = "y=1", retention_days = 30, exclusive = false } }
+  }
+
+  assert {
+    condition     = google_logging_project_exclusion.this["moved-audit"].filter == "(x=1) AND severity<WARNING"
+    error_message = "the key is taken only by an exclusive bucket of that name."
+  }
+}
+
 run "rejects_bucket_key" {
   command = plan
   variables {
