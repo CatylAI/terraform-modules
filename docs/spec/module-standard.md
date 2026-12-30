@@ -17,7 +17,7 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   backend, no state and no `provider` block. **[gate]**
 - **MS-1.2** Modules live at `modules/<provider>/<name>/`. `<provider>` is one of `gcp`, `github`,
   `gws`, `aws`, `datadog`, `grafana` (ADR-0027). `<name>` is kebab-case and names the thing, not
-  the provider (`gcs-bucket`, not `google-storage-bucket`).
+  the provider (`gcs-bucket`, not `google-storage-bucket`). **[gate]**
 - **MS-1.3** `modules/_internal/` holds modules that other modules call and consumers never
   source directly. They are not released on their own (MS-10.4).
 - **MS-1.4** Every module has, at minimum: `versions.tf`, `variables.tf`, `main.tf` (or files
@@ -104,7 +104,8 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   the rule, never the offending value if it could be sensitive (the same rule as lib-platform
   B.2). **[test]**: every validation has an `expect_failures` run.
 - **MS-2.8** `nullable = false` is set on every variable with a non-null default, so a caller
-  passing `null` gets the default rather than a crash.
+  passing `null` gets the default rather than a crash. The exceptions are the inputs where null is a
+  value of its own, listed with their ADR in `scripts/check_invariants.py` (ADR-0038). **[gate]**
 - **MS-2.9** A rule that must stop a plan is a `validation`, a `precondition` or a `postcondition`. A
   `check` block only warns, so use one only where the plan should go ahead anyway.
 
@@ -217,6 +218,8 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   - `google >= 8.3, < 9.0`
   - `github >= 6.13, < 7.0`
   - `googleworkspace >= 0.7, < 1.0`
+
+  Any other provider takes the floor its module needs, capped at the next major. **[gate]**
 - **MS-7.2** Roots pin the exact CLI in `.terraform-version` (1.16.4 today), constrain each
   provider with `~>`, and commit `.terraform.lock.hcl`.
 - **MS-7.3** Modules and their examples do not commit lock files; the consumer's lock file is the
@@ -353,7 +356,8 @@ These rules govern root modules in consumer repos. `templates/root-gcp/` impleme
 
 ## MS-13 Architecture Framework section
 
-Every module README ends with an "Architecture Framework" section. It maps the module's defaults
+The written part of every public module's README ends with an "Architecture Framework" section, one
+table row for each pillar. **[gate]** It maps the module's defaults
 to the six pillars:
 
 - security
@@ -388,7 +392,7 @@ applies to `modules/aws/` when it is used.
   growth-scale settings (HA, CMEK, larger tiers), so the path from the minimal call to the large
   one is exercised before anyone needs it.
 - **MS-14.5** Every module's README has a "Cost shape" line: what is billed, what drives it, and
-  which input changes it.
+  which input changes it. **[gate]**: the section is there. What it says is held in review.
 
 ## MS-15 Public-ready
 

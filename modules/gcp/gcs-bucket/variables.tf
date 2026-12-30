@@ -243,7 +243,7 @@ variable "iam" {
 
   validation {
     condition     = alltrue([for b in values(var.iam) : !contains(["roles/owner", "roles/editor", "roles/viewer"], b.role)])
-    error_message = "iam must not grant primitive roles (roles/owner, roles/editor, roles/viewer) (module-standard MS-6.3)."
+    error_message = "iam must not grant basic roles (roles/owner, roles/editor, roles/viewer) (module-standard MS-6.3). Use a predefined or custom role for Cloud Storage, which this grants on the bucket only, such as roles/storage.objectViewer."
   }
 
   validation {

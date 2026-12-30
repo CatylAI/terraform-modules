@@ -20,6 +20,9 @@ import re
 import sys
 from pathlib import Path
 
+# check_no_internal_identifiers reads the whole repository, so leave it no compiled files.
+sys.dont_write_bytecode = True
+
 ROOT = Path(__file__).resolve().parent.parent
 MODULES = ROOT / "modules"
 INTERNAL = MODULES / "_internal"
@@ -169,6 +172,30 @@ def public_modules() -> list[Path]:
     return found
 
 
+def check_module_paths() -> None:
+    """MS-1.2: every Terraform file under modules/ belongs to a module that public_modules() or
+    internal_modules() returns. One under a misspelled provider would otherwise be checked by nothing."""
+    known = {*public_modules(), *internal_modules()}
+    if not public_modules():
+        fail("MS-1.2", "modules", "no public module found, so nothing would be checked")
+    seen = set()
+    for f in tf_files(MODULES, recursive=True):
+        parts = f.relative_to(MODULES).parts
+        module = MODULES.joinpath(*parts[:2])
+        if len(parts) < 3:
+            fail("MS-1.2", f, "not in a module; use modules/<provider>/<name>/")
+        elif module not in seen:
+            seen.add(module)
+            if parts[0] not in (*PROVIDERS, "_internal"):
+                fail("MS-1.2", module, f"{parts[0]} is not a provider; use one of {', '.join(PROVIDERS)}")
+            elif module not in known:
+                fail("MS-1.2", module, "has no .tf file at its root, so it is not seen as a module")
+            if not re.fullmatch(r"[a-z][a-z0-9]*(-[a-z0-9]+)*", parts[1]):
+                fail("MS-1.2", module, "name is not kebab-case")
+            elif parts[0] != "_internal" and parts[1].split("-")[0] in (*PROVIDERS, "google"):
+                fail("MS-1.2", module, "name repeats the provider; name the thing (gcs-bucket)")
+
+
 def module_id(module: Path) -> str:
     return f"{module.parent.name}-{module.name}"
 
@@ -282,6 +309,86 @@ def check_module_code(module: Path, public: bool) -> None:
     digest_file = module / ".context-digest"
     if digest_file.exists() and digest_file.read_text(encoding="utf-8").strip() != internal_digest(module):
         fail("MS-10.4", digest_file, "stale; run python3 scripts/check_invariants.py --write-digests")
+
+
+# MS-2.8: inputs where null is a value of its own, by module, each with the ADR that allows it.
+NULL_IS_A_VALUE = {
+    "modules/gcp/cloud-run-service": {"execution_environment": "ADR-0038"},
+    "modules/gcp/secret": {"version_destroy_ttl": "ADR-0038"},
+}
+
+
+def check_nullable() -> None:
+    from check_interface import interface  # imports this file, so it cannot be imported at the top
+
+    unused = {(m, name) for m, names in NULL_IS_A_VALUE.items() for name in names}
+    for module in internal_modules() + public_modules():
+        key = module.relative_to(ROOT).as_posix()
+        try:
+            inputs, _ = interface({f.name: f.read_text(encoding="utf-8") for f in tf_files(module)})
+        except ValueError as e:
+            fail("MS-2.8", module, str(e))
+            continue
+        for name, v in inputs.items():
+            if v["default"] in (None, "null") or not v["nullable"]:
+                continue
+            adr = NULL_IS_A_VALUE.get(key, {}).get(name)
+            unused.discard((key, name))
+            if not adr:
+                fail("MS-2.8", module, f"variable {name} has a default and accepts null; set nullable = false")
+            elif not any(f"`{name}`" in f.read_text(encoding="utf-8") for f in (ROOT / "docs/adr").glob(f"{adr[4:]}-*.md")):
+                fail("MS-2.8", module, f"variable {name} accepts null under {adr}, which does not name it")
+    for key, name in sorted(unused):
+        fail("MS-2.8", key, f"variable {name} no longer needs its entry in NULL_IS_A_VALUE; remove it")
+
+
+def check_versions() -> None:
+    """MS-7.1: floors with a major cap. The standard's own list says which floor each name takes."""
+    spec = ROOT / "docs/spec/module-standard.md"
+    section = re.search(r"(?ms)^- \*\*MS-7\.1\*\*.*?(?=^- \*\*MS-7\.2\*\*)", spec.read_text(encoding="utf-8"))
+    listed = dict(re.findall(r'`(\w+)(?: = ")? ?(>= [\d.]+, < [\d.]+)"?`', section.group(0))) if section else {}
+    if not {"required_version", "google", "github"} <= listed.keys():
+        fail("MS-7.1", spec, "cannot read the version floors listed under MS-7.1")
+        return
+    for module in internal_modules() + public_modules():
+        text = "\n".join(read(f) for f in tf_files(module))
+        found = re.findall(r'(?m)^\s*(required_version)\s*=\s*"([^"]*)"', text)
+        if not found:
+            fail("MS-7.1", module, "no required_version")
+        for start in re.finditer(r"\brequired_providers\s*\{", text):
+            providers = re.findall(r"([\w-]+)\s*=\s*\{([^{}]*)\}", text[start.end() :].split("\n  }", 1)[0])
+            if not providers:
+                fail("MS-7.1", module, "cannot read required_providers")
+            for name, body in providers:
+                version = re.search(r'\bversion\s*=\s*"([^"]*)"', body)
+                found.append((name, version.group(1) if version else "no version"))
+        for name, version in found:
+            bounds = re.fullmatch(r">= (\d+)\.\d+(?:\.\d+)?, < (\d+)\.0", version)
+            if name in listed and version != listed[name]:
+                fail("MS-7.1", module, f'{name} is "{version}"; the standard sets "{listed[name]}"')
+            elif not bounds or int(bounds.group(2)) != int(bounds.group(1)) + 1:
+                fail("MS-7.1", module, f'{name} is "{version}"; use a floor capped at the next major, such as ">= 5.3, < 6.0"')
+
+
+PILLARS = ("Security", "Reliability", "Cost optimization", "Operational excellence", "Performance", "Sustainability")
+
+
+def check_readme_sections() -> None:
+    for module in public_modules():
+        readme = module / "README.md"
+        if not readme.exists():
+            continue  # MS-1.4 reports it
+        written = readme.read_text(encoding="utf-8").split("<!-- BEGIN_TF_DOCS -->")[0]
+        parts = re.split(r"(?m)^## (.+)\n", written)
+        sections = dict(zip(parts[1::2], parts[2::2]))
+        if list(sections)[-1:] != ["Architecture Framework"]:
+            fail("MS-13", readme, 'the last written section must be "## Architecture Framework"')
+        else:
+            for pillar in PILLARS:
+                if not re.search(rf"(?m)^\| {pillar} \| *[^| ]", sections["Architecture Framework"]):
+                    fail("MS-13", readme, f'the Architecture Framework table has no row for "{pillar}"')
+        if not sections.get("Cost shape", "").strip():
+            fail("MS-14.5", readme, 'needs a "## Cost shape" section: what is billed, what drives it, which input changes it')
 
 
 def env_literal(path: Path, pattern: str) -> list[str] | None:
@@ -549,8 +656,18 @@ def check_trivyignore() -> None:
 def check_adr_index() -> None:
     adr_dir = ROOT / "docs/adr"
     index = (adr_dir / "README.md").read_text(encoding="utf-8")
-    for f in sorted(adr_dir.glob("[0-9][0-9][0-9][0-9]-*.md")):
-        status = re.search(r"(?m)^Status: (.+)$", f.read_text(encoding="utf-8"))
+    records = sorted(adr_dir.glob("[0-9][0-9][0-9][0-9]-*.md"))
+    if not records:
+        fail("ADR", adr_dir, "no decision record found")
+    for f in records:
+        text = f.read_text(encoding="utf-8")
+        status = re.search(r"(?m)^Status: (.+)$", text)
+        decided = re.search(r"(?m)^Decided by: *(\S.*)$", text)
+        pending = bool(decided) and decided.group(1).startswith("pending")
+        if not decided:
+            fail("ADR", f, 'has no "Decided by:" line naming who signed it off')
+        elif status and pending != (status.group(1).strip() == "Proposed"):
+            fail("ADR", f, '"Decided by: pending" goes with "Status: Proposed", and only with it')
         row = re.search(rf"(?m)^\| \[{f.name[:4]}\]\({re.escape(f.name)}\) \| .* \| (.+) \|$", index)
         if not row:
             fail("ADR", f, "has no row in docs/adr/README.md")
@@ -563,12 +680,16 @@ def main() -> int:
         write_digests()
         return 0
 
+    check_module_paths()
     for module in internal_modules():
         check_structure(module, public=False)
         check_module_code(module, public=False)
     for module in public_modules():
         check_structure(module, public=True)
         check_module_code(module, public=True)
+    check_nullable()
+    check_versions()
+    check_readme_sections()
     check_contracts()
     check_public_ready()
     check_no_internal_identifiers()

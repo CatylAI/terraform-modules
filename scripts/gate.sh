@@ -140,6 +140,7 @@ step "tools" tools
 step "fmt" fmt
 step "invariants" python3 scripts/check_invariants.py
 step "invariants tests" python3 scripts/test_check_invariants.py
+step "module rule tests" python3 scripts/test_module_rules.py
 step "interface" python3 scripts/check_interface.py
 step "interface tests" python3 scripts/test_check_interface.py
 step "releases" python3 scripts/check_releases.py
