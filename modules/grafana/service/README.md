@@ -7,7 +7,7 @@ with [`datadog/service`](../../datadog/service/README.md) give the same view in 
 
 ```hcl
 module "api_dashboard" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/grafana/service?ref=grafana-service-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/grafana/service?ref=grafana-service-v0.2.0" # x-release-please-version
 
   context     = local.context # tenant, environment, component, repo from the root
   name        = "api"
@@ -98,11 +98,13 @@ alert whose metric does not exist looks exactly like a healthy one.
   uptime check.
 - **Load balancer** means the global external one. A regional one writes other metrics, and every alert
   on it would stay silent.
-- **Uptime.** The alert reads a true-or-false metric in PromQL. Google does not document that, and it has
-  not been tried against a real project. Run `alert_queries["uptime-<key>"]` once before relying on it.
+- **Uptime.** The alert reads a true-or-false metric in PromQL, which Google does not document. Against a
+  real project the query returned 0 for two healthy checks. It has not been tried on a failing check, so
+  run `alert_queries["uptime-<key>"]` while one fails before relying on it.
 
-This module was tested on a real Grafana against made-up metrics and a stand-in for Google's API
-(`scripts/live`), not against a real Google project.
+The dashboard's queries were accepted by a real Google project, in a real Grafana. The alert rules were
+tested there only against made-up metrics and a stand-in for Google's API (`scripts/live`), not against
+real metrics.
 
 ## The dashboard
 

@@ -55,10 +55,12 @@ Two further gaps can't be closed by a module default:
   justification stays in the root's tfvars. The actor or setting itself is visible in GitHub's
   settings and audit log. MS-5.3 is amended to list these cases.
 - **The `can_admins_bypass` caveat is documented, not solved.** `github/repository-environment`
-  keeps `lifecycle { ignore_changes = [can_admins_bypass] }`: the value is set when the environment
-  is created and never planned again. An App-token update still resets it to `true`, so the
-  module's README states that the value must be verified with a user token after any apply that
-  changed the environment.
+  keeps `lifecycle { ignore_changes = [can_admins_bypass] }`: the value is sent when the
+  environment is created and never planned again. On a private repository on GitHub Pro or Team,
+  GitHub refuses it and the apply still succeeds, so a new environment starts with bypass on
+  (found 2026-12-30). An App-token update also resets it to `true`. The module's README states that
+  the value must be verified with a user token after the environment is created, and after any
+  apply that changed it.
 - **Two-factor authentication is checked, not set.** The github provider can't set the
   organisation's two-factor requirement. `github/org-settings` reads it through a scoped
   `data "github_organization"` in a `check` block and warns while it is off; the plan still

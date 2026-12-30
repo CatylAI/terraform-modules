@@ -7,7 +7,7 @@ itself. Each part is optional, and with none set the module creates nothing. Ser
 
 ```hcl
 module "platform" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/datadog/platform?ref=datadog-platform-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/datadog/platform?ref=datadog-platform-v0.1.0" # x-release-please-version
 
   context     = local.context # tenant, environment, component, repo from the root
   name        = "platform"
@@ -52,7 +52,7 @@ environment. `collector`, `log_sinks` and `nat_gateways` can be set in any root.
 | Canary | on with the integration | `canary_query` |
 | Log indexes | none; 15 days, a required daily limit, alert at 80%, protected from deletion | `log_indexes = [...]` |
 | Log metrics | none; split by `env` and `service` | `log_metrics = { <name> = { filter } }` |
-| Sensitive data | no scanner; matches are redacted, originals never kept | `sensitive_data = { rules }` |
+| Sensitive data | no scanner; a rule redacts its matches unless its action is `hash` or `none`, and `none` keeps the original | `sensitive_data = { rules }` |
 | Collector, sinks, NAT | not watched | `collector`, `log_sinks`, `nat_gateways` |
 | Who hears about it | priority 1 pages, 1 and 2 post | `routing`, `handles` |
 
@@ -249,7 +249,7 @@ block with `destroy = false` for `datadog_logs_index.this` and `datadog_logs_ind
 | name_override | Verbatim title, only for adopting a dashboard and monitors that predate the naming convention (ADR-0013). Leave null for new ones. | `string` | `null` | no |
 | nat_gateways | Cloud NAT gateways, keyed by a stable name. The value is the gateway's name. Each gets a priority 2 alert when it drops traffic for want of ports: new outgoing connections then fail at random. | `map(string)` | `{}` | no |
 | routing | Who hears about the platform's own alerts, as in datadog/service: page_up_to is the highest priority that pages, notify_up_to the highest that posts, and reach caps both (page, post or none). | ```object({ reach = optional(string, "page") page_up_to = optional(number, 1) notify_up_to = optional(number, 2) })``` | `{}` | no |
-| sensitive_data | Scanner that finds sensitive data as it arrives and replaces it before it is stored; null for none. It is billed by the volume it reads:   filter    which data to scan; default everything   products  logs (default), apm, rum or events   rules     keyed by a stable name, each with pattern (a regular expression) or             standard_pattern_id (one of Datadog's own, from the data source             datadog_sensitive_data_scanner_standard_pattern); keywords that must come shortly             before a match; exclude, attribute paths to leave alone; and action, redact (default),             hash, or none, which only tags the match The original value is never kept. One root owns the scanner. It is a safety net: the data has left your network by then, so stop it in the application first. | ```object({ filter = optional(string, "*") products = optional(list(string), ["logs"]) rules = map(object({ pattern = optional(string) standard_pattern_id = optional(string) keywords = optional(list(string), []) exclude = optional(list(string), []) action = optional(string, "redact") priority = optional(number, 1) })) })``` | `null` | no |
+| sensitive_data | Scanner that finds sensitive data as it arrives and replaces it before it is stored; null for none. It is billed by the volume it reads:   filter    which data to scan; default everything   products  logs (default), apm, rum or events   rules     keyed by a stable name, each with pattern (a regular expression) or             standard_pattern_id (one of Datadog's own, from the data source             datadog_sensitive_data_scanner_standard_pattern); keywords that must come shortly             before a match; exclude, attribute paths to leave alone; and action, redact (default),             hash, or none, which only tags the match With redact or hash the original value is not kept; with none it stays in the log. One root owns the scanner. It is a safety net: the data has left your network by then, so stop it in the application first. | ```object({ filter = optional(string, "*") products = optional(list(string), ["logs"]) rules = map(object({ pattern = optional(string) standard_pattern_id = optional(string) keywords = optional(list(string), []) exclude = optional(list(string), []) action = optional(string, "redact") priority = optional(number, 1) })) })``` | `null` | no |
 
 ## Outputs
 

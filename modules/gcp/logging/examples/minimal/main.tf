@@ -1,3 +1,5 @@
+# A consumer sources the module by tag:
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/logging?ref=gcp-logging-v0.1.0" # x-release-please-version
 module "logging" {
   source = "../.."
 

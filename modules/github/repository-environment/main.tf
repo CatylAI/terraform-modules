@@ -59,7 +59,8 @@ resource "github_repository_environment" "this" {
     }
   }
 
-  # Admin bypass is set when the environment is created, and is not managed after that. A GitHub
+  # Admin bypass is sent when the environment is created, and is not managed after that. GitHub can
+  # refuse it then without failing the apply, which leaves it on (README, "Admin bypass"). A GitHub
   # App installation token can't read can_admins_bypass (it always sees true), and an update made
   # with one resets it to true. Without this, every CI apply through an App would plan a change
   # and quietly turn admin bypass back on. Check it by hand with a user token

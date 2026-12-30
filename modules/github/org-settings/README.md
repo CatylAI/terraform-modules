@@ -6,7 +6,7 @@ member privileges, security features for new repositories, which actions may run
 
 ```hcl
 module "org_settings" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/org-settings?ref=github-org-settings-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/org-settings?ref=github-org-settings-v0.2.2" # x-release-please-version
 
   context       = local.context        # validated; no setting depends on it
   name          = "org-settings"       # this module call; never sent to GitHub

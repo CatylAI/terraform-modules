@@ -4,7 +4,7 @@ provider "datadog" {}
 
 # The smallest useful call: a dashboard and the failed-request alert for one Cloud Run service.
 # A consumer sources the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/datadog/service?ref=datadog-service-v0.1.0"
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/datadog/service?ref=datadog-service-v0.1.0" # x-release-please-version
 module "api_monitoring" {
   source = "../.."
 

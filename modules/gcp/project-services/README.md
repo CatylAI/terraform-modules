@@ -6,7 +6,7 @@ calls. It follows [the module standard](../../../docs/spec/module-standard.md).
 
 ```hcl
 module "services" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/project-services?ref=gcp-project-services-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/project-services?ref=gcp-project-services-v0.2.1" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "apis"        # logical name of this set; API enablements have no name of their own

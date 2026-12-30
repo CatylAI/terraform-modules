@@ -1,6 +1,6 @@
 # The smallest correct call: one GitHub Actions provider, trusted only for one owner. A consumer
 # sources the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/workload-identity-pool?ref=gcp-workload-identity-pool-v0.1.0"
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/workload-identity-pool?ref=gcp-workload-identity-pool-v0.1.0" # x-release-please-version
 module "wif" {
   source = "../.."
 

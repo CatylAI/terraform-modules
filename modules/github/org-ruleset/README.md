@@ -7,7 +7,7 @@ and signed commits, and on a branch ruleset requires a reviewed pull request (AD
 
 ```hcl
 module "protect_default_branch" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/org-ruleset?ref=github-org-ruleset-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/org-ruleset?ref=github-org-ruleset-v0.2.1" # x-release-please-version
 
   context = local.context          # validated; the name and rules do not depend on it
   name    = "protect-default-branch" # the ruleset name, verbatim

@@ -281,6 +281,14 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
 - **MS-10.7** Anything another repository reads is renamed or removed in the order given in
   [renaming and removing](../guides/renaming-and-removal.md): new name first, old one dated, proof that
   nobody reads it, then removal.
+- **MS-10.8** A module's version in `.release-please-manifest.json` is never below its newest release.
+  Release pull requests all edit that file, so one built from an older copy can put another module's
+  version back. The release workflow runs one at a time and drops no run. Merge the next release pull request only after the release run of the last one has
+  finished. **[gate]** (`scripts/check_releases.py`)
+- **MS-10.9** Every `?ref=` pin in the root README, a module's README and its examples names the
+  module's current release and ends with `# x-release-please-version`. The file is in `extra-files` in
+  `release-please-config.json`, so the release pull request moves the pin. A new module's snippets name
+  `v0.1.0`. **[gate]** (`scripts/check_releases.py`)
 
 ## MS-11 Roots (consumers)
 

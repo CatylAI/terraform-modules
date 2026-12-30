@@ -11,7 +11,7 @@ itself sets `image_owner = "terraform"` ([below](#who-owns-the-image)).
 
 ```hcl
 module "api" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/cloud-run-service?ref=gcp-cloud-run-service-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/cloud-run-service?ref=gcp-cloud-run-service-v0.4.0" # x-release-please-version
 
   context         = local.context # tenant, environment, component, repo from the root
   name            = "api"         # service: <tenant>-<environment>-<component>-api
@@ -55,7 +55,7 @@ Enable these APIs in the project, in its root (for example through `gcp/project-
 | Sandboxes | off | `sandboxes = { enabled = true }` (Google Preview, below) |
 | Network | no VPC access | `vpc_access = { network, subnetwork, egress }` for private Cloud SQL or internal services |
 | Request timeout | 60 seconds | `request_timeout_seconds` (1 to 3600) |
-| Runtime | gen2 execution environment | none |
+| Runtime | gen2 execution environment | `execution_environment = "EXECUTION_ENVIRONMENT_GEN1"`; `null` leaves the choice to Cloud Run |
 | Encryption | Google-managed | `encryption = { kms_key_name = "projects/.../cryptoKeys/..." }` |
 | Binary Authorization | enforced, against the project's default policy (MS-5.6) | `binary_authorization = { policy = "projects/<p>/platforms/cloudRun/<policy>" }` for a named platform policy; `binary_authorization = { enabled = false }` to stop enforcing |
 | Deletion | protected | `deletion_protection = { enabled = false }` for scratch environments |

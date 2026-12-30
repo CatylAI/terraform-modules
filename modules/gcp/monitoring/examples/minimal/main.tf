@@ -1,6 +1,6 @@
 # The smallest useful call: one site watched from several regions, one address told about it.
 # A consumer sources the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/monitoring?ref=gcp-monitoring-v0.1.0"
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/monitoring?ref=gcp-monitoring-v0.1.1" # x-release-please-version
 module "alerts" {
   source = "../.."
 

@@ -5,7 +5,7 @@ One BigQuery dataset with bounded partition retention and additive IAM access bi
 
 ```hcl
 module "billing" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/bigquery-dataset?ref=gcp-bigquery-dataset-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/bigquery-dataset?ref=gcp-bigquery-dataset-v0.1.0" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "export"      # dataset ID: <tenant>_<environment>_<component>_export

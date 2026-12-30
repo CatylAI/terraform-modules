@@ -6,7 +6,7 @@ on and backups you decide explicitly. It follows
 
 ```hcl
 module "ledger" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/firestore-database?ref=gcp-firestore-database-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/firestore-database?ref=gcp-firestore-database-v0.1.0" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "ledger"      # database: <tenant>-<environment>-<component>-ledger

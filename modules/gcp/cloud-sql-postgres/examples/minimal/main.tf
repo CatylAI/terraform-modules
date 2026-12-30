@@ -2,7 +2,7 @@
 # zone, backups, point-in-time recovery, pgAudit and IAM authentication on, no public address and no
 # password users. A non-production root adds availability_type = "ZONAL".
 # A consumer sources the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/cloud-sql-postgres?ref=gcp-cloud-sql-postgres-v0.1.0"
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/cloud-sql-postgres?ref=gcp-cloud-sql-postgres-v0.1.1" # x-release-please-version
 module "postgres" {
   source = "../.."
 

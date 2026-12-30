@@ -1,3 +1,5 @@
+# A consumer sources the module by tag:
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/grafana/platform?ref=grafana-platform-v0.2.0" # x-release-please-version
 module "platform" {
   source = "../.."
 
