@@ -35,6 +35,10 @@ own service account.
 - a local `terraform.tfstate` exists (a partial backend fell back to local state)
 - the backend prefix does not end in `/<env>`
 - `environment` is set in a tfvars file
+- on `plan` or `apply`, a module from the module repository is not pinned to its own release tag,
+  `//modules/<provider>/<name>?ref=<provider>-<name>-vX.Y.Z`. No ref, a branch, a commit and another
+  module's tag are all refused, and the message gives the line to write. Relative paths, registries
+  and other repositories are not checked.
 - `apply` is run outside CI without the break-glass variable
 
 Overrides layer as `common.tfvars`, then `<env>.tfvars`. The later file replaces a whole

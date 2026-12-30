@@ -15,7 +15,8 @@
 # quietly do damage:
 #   64  usage: unknown environment, missing file, unknown command, extra apply arguments
 #   78  unsafe configuration: local state present, backend prefix not ending in /<env>,
-#       `environment` set in a tfvars file
+#       `environment` set in a tfvars file, or (plan and apply) a module from the module
+#       repository that is not pinned to its own release tag
 #   77  apply refused: outside CI without TF_BREAK_GLASS=1, or no saved plan
 # These are sysexits.h codes, chosen because Terraform never uses them: with -detailed-exitcode,
 # Terraform's 0, 1 and 2 (no changes, error, changes) pass through unchanged.
@@ -67,6 +68,48 @@ if grep -qE '^[[:space:]]*environment[[:space:]]*=' envs/common.tfvars "$env_var
   exit 78
 fi
 
+# MS-10.2: a module from the module repository is pinned to its own release tag,
+# //modules/<provider>/<name>?ref=<provider>-<name>-vX.Y.Z. No ref, a branch, a commit or another
+# module's tag is refused, because each of them plans code that was never released as that module.
+# Relative paths, registries and every other repository are left alone.
+modules_repo="github.com/CatylAI/terraform-modules"
+check_module_sources() {
+  local path_re='//modules/([a-z0-9]+)/([a-z0-9-]+)(\?(.*))?$' ref_re='&ref=([^&]*)'
+  local version_re='^v[0-9]+\.[0-9]+\.[0-9]+$' repo_lc
+  local f line label src norm query ref id want bad=0
+  repo_lc="$(printf '%s' "$modules_repo" | tr '[:upper:]' '[:lower:]')"
+  while IFS= read -r f; do
+    while IFS='|' read -r line label src; do
+      # GitHub ignores case, and the ssh form writes the host as github.com:<owner>.
+      norm="$(printf '%s' "$src" | tr '[:upper:]' '[:lower:]' | sed 's#github\.com:#github.com/#')"
+      case "$norm" in
+        *"$repo_lc" | *"$repo_lc".git | *"$repo_lc"[/?]* | *"$repo_lc".git[/?]*) ;;
+        *) continue ;;
+      esac
+      want="git::https://$modules_repo.git//modules/<provider>/<name>?ref=<provider>-<name>-vX.Y.Z"
+      if [[ "$src" =~ $path_re ]]; then
+        id="${BASH_REMATCH[1]}-${BASH_REMATCH[2]}"
+        query="${BASH_REMATCH[4]}"
+        want="git::https://$modules_repo.git//modules/${BASH_REMATCH[1]}/${BASH_REMATCH[2]}?ref=$id-vX.Y.Z"
+        ref=""
+        [[ "&$query" =~ $ref_re ]] && ref="${BASH_REMATCH[1]}"
+        [[ "$ref" == "$id-v"* && "${ref#"$id-"}" =~ $version_re ]] && continue
+      fi
+      echo "tf.sh: ${f#./}:$line: module \"$label\" is not pinned to its release tag (MS-10.2):" >&2
+      echo "         source = \"$src\"" >&2
+      echo "       pin the module's own tag, where X.Y.Z is one of its releases:" >&2
+      echo "         source = \"$want\"" >&2
+      bad=1
+    done < <(awk '
+      /^[[:space:]]*module[[:space:]]+"[^"]+"/ { label = $0; sub(/^[^"]*"/, "", label); sub(/".*/, "", label) }
+      /^[[:space:]]*source[[:space:]]*=[[:space:]]*"/ {
+        src = $0; sub(/^[^"]*"/, "", src); sub(/".*/, "", src)
+        printf "%s|%s|%s\n", NR, (label == "" ? "?" : label), src
+      }' "$f")
+  done < <(find . -name .terraform -prune -o -type f -name '*.tf' -print | sort)
+  [[ "$bad" == 0 ]] || exit 78
+}
+
 var_args=("-var-file=envs/common.tfvars" "-var-file=$env_vars" "-var=environment=$env")
 plan_file="${env}.tfplan"
 
@@ -80,6 +123,7 @@ case "$cmd" in
   init) init "$@" ;;
   validate) terraform validate "$@" ;;
   plan)
+    check_module_sources
     init >/dev/null
     out_arg=("-out=$plan_file")
     for a in "$@"; do [[ "$a" == -out=* ]] && out_arg=(); done
@@ -94,6 +138,7 @@ case "$cmd" in
       echo "tf.sh: apply takes at most one argument, the plan file" >&2
       exit 64
     }
+    check_module_sources
     plan_file="${1:-$plan_file}"
     [[ -f "$plan_file" ]] || {
       echo "tf.sh: no $plan_file; run: scripts/tf.sh $env plan" >&2

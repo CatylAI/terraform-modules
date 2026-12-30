@@ -261,7 +261,10 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   module has a package entry in `release-please-config.json`.
 - **MS-10.2** Consumers pin the tag:
   `git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v1.4.0`.
-  `ref=main` and branch refs are forbidden.
+  `ref=main` and branch refs are forbidden, and so are a commit, no ref and another module's tag.
+  **[gate]**: before `plan` and `apply`, `tf.sh` refuses a source on this repository that does not
+  carry its own module's release tag (MS-11.3, `scripts/test_tf_sh.sh`). A root that does not run
+  `tf.sh` is held to this in review.
 - **MS-10.3** A module stays `0.x` until its first consumer migrates onto it with a zero-diff
   plan, then cuts `1.0.0`. A breaking change after that is a major release, and its
   `CHANGELOG.md` entry carries the migration, including `moved` blocks.
@@ -304,6 +307,9 @@ These rules govern root modules in consumer repos. `templates/root-gcp/` impleme
   - a local `terraform.tfstate` exists (a partial backend has silently fallen back to local
     state)
   - the backend prefix does not end in `/<env>`
+  - `environment` is set in a tfvars file (MS-11.2)
+  - on `plan` and `apply`, a module from this repository is not pinned to its own release tag
+    (MS-10.2)
   - `apply` is run outside CI, without the break-glass variable set
 
   Its own exit codes (64 usage, 78 unsafe configuration, 77 apply refused) never collide with
