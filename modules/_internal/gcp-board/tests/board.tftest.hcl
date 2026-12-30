@@ -27,7 +27,7 @@ run "layout" {
   }
 
   assert {
-    condition     = [for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : "${t.widget.title}:${try(t.xPos, 0)},${t.yPos},${t.width},${t.height}"] == ["First:0,0,48,3", "Note:0,3,48,6", "Alerts:0,9,16,16", "A: Up:16,9,16,16", "A: Left:32,9,16,16", "B:0,25,24,16", "C, last 24h:24,25,24,16", "Table:0,41,48,16", "Lines:0,57,48,16", "Second:0,73,48,3", "D:0,76,48,16"]
+    condition     = [for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : "${t.widget.title}:${try(t.xPos, 0)},${try(t.yPos, 0)},${t.width},${t.height}"] == ["First:0,0,48,3", "Note:0,3,48,6", "Alerts:0,9,16,16", "A: Up:16,9,16,16", "A: Left:32,9,16,16", "B:0,25,24,16", "C, last 24h:24,25,24,16", "Table:0,41,48,16", "Lines:0,57,48,16", "Second:0,73,48,3", "D:0,76,48,16"]
     error_message = "the shared layout is doubled onto 48 columns, a stat with two queries becomes two tiles, and a heading is 3 rows."
   }
 }
@@ -65,7 +65,7 @@ run "limits" {
   }
 
   assert {
-    condition     = jsonencode(one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "A: Left"]).scorecard.thresholds) == jsonencode([{ color = "RED", direction = "BELOW", value = 0 }]) && length(one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "A: Up"]).scorecard.thresholds) == 0
+    condition     = jsonencode(one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "A: Left"]).scorecard.thresholds) == jsonencode([{ color = "RED", direction = "BELOW", value = 0 }]) && !can(one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "A: Up"]).scorecard.thresholds)
     error_message = "a floor turns only its own scorecard red."
   }
 }
@@ -87,8 +87,8 @@ run "other_widgets" {
   command = plan
 
   assert {
-    condition     = one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "Note"]).text == { content = "hello", format = "MARKDOWN" }
-    error_message = "text is Markdown."
+    condition     = one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "Note"]).text == { content = "hello", format = "MARKDOWN", style = {} }
+    error_message = "text is Markdown, with the empty style Google stores."
   }
 
   assert {
@@ -104,6 +104,16 @@ run "other_widgets" {
   assert {
     condition     = one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "C, last 24h"]).timeSeriesTable.metricVisualization == "BAR" && one([for t in jsondecode(output.dashboard_json).mosaicLayout.tiles : t.widget if t.widget.title == "Table"]).timeSeriesTable.metricVisualization == "NUMBER"
     error_message = "a ranked list shows bars and a table numbers."
+  }
+}
+
+# Google stores none of these, so writing one would show a change in every plan.
+run "leaves_out_defaults" {
+  command = plan
+
+  assert {
+    condition     = length(regexall("\"(?:xPos|yPos)\":0[,}]|\"thresholds\":\\[\\]|dividerBelow", output.dashboard_json)) == 0
+    error_message = "a position of 0, an empty list of thresholds and a heading's missing divider must be left out."
   }
 }
 
