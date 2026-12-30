@@ -52,6 +52,24 @@ The rules every alert follows, in both products:
   they are released as a recorded exception to MS-1.5, at 0.x, and each README states what has not
   been checked against a live account.
 
+## Amendment: when the exception to MS-1.5 ends
+
+Status of this amendment: Proposed, 2026-12-30. The repository owner decides; until then the record above
+stands alone.
+
+The exception above has no end. It would end for each of `datadog/service`, `datadog/platform`,
+`grafana/service` and `grafana/platform` on its own, in one of two ways:
+
+- **Adopted.** A live root applies the module from a release tag, and each query the module returns has
+  been run there against live data. Its row in [adoption](../adoption.md) changes from 0. From then on
+  MS-10.3 applies as it does to any module.
+- **Withdrawn.** On the review date the module has no live root and no root being built for it. It is
+  then removed in the order of [renaming and removing](../guides/renaming-and-removal.md), or the owner
+  extends the exception here with a new date and the reason.
+
+**Review date: 2027-03-31**, about three months after the exception was made. Owner: the repository owner.
+Until a module is adopted it stays at 0.x.
+
 ## Alternatives
 
 - **One module with a `provider` input.** Rejected: Terraform would require both providers to be

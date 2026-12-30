@@ -460,6 +460,41 @@ def check_module_index() -> None:
             fail("MS-10.10", name, f"no row for {module}; every released module is listed")
 
 
+ADOPTION_COUNT = re.compile(r"not recorded|(at least )?\d+ \(\d{4}-\d{2}-\d{2}, (#\d+|ADR-\d{4})\)")
+
+
+def check_adoption() -> None:
+    """MS-10.11: docs/adoption.md has one row for each released module, and its counts are counts."""
+    name = "docs/adoption.md"
+    path = ROOT / name
+    if not path.exists():
+        fail("MS-10.11", name, "missing")
+        return
+    manifest = json.loads((ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))
+    released = {key.removeprefix("modules/") for key in manifest}
+    listed: set[str] = set()
+    for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if not line.startswith("|") or line.startswith(("| Module |", "|---")):
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        module = re.fullmatch(r"\[`([\w-]+/[\w-]+)`\]\(\.\./modules/\1\)", cells[0])
+        if not module or len(cells) != 4:
+            fail("MS-10.11", name, f"line {n} is not a row of the form | [`<provider>/<name>`](link) | consumers | migrations | blocker |")
+            continue
+        if module.group(1) not in released:
+            fail("MS-10.11", name, f"line {n} names {module.group(1)}, which is not a released module")
+        if module.group(1) in listed:
+            fail("MS-10.11", name, f"line {n} is a second row for {module.group(1)}")
+        listed.add(module.group(1))
+        for column, cell in (("consumers", cells[1]), ("migrations", cells[2])):
+            if not ADOPTION_COUNT.fullmatch(cell):
+                fail("MS-10.11", name, f'line {n}: {column} must be "not recorded" or a count such as "2 (2026-12-27, #12)", with no names')
+        if not cells[3]:
+            fail("MS-10.11", name, f"line {n} does not say what blocks 1.0.0")
+    for module in sorted(released - listed):
+        fail("MS-10.11", name, f"no row for {module}; every released module is listed")
+
+
 def check_root_template() -> None:
     """MS-11.6: the template ships its agent guidance, and the guidance stays usable: it names the
     index, the source form, the script and where a gap is filed, every numbered rule names what
@@ -541,6 +576,7 @@ def main() -> int:
     check_twin_resources()
     check_release_config()
     check_module_index()
+    check_adoption()
     check_root_template()
     check_trivyignore()
     check_adr_index()
@@ -549,7 +585,7 @@ def main() -> int:
         print("\n".join(failures))
         print(f"\ninvariants: {len(failures)} failed")
         return 1
-    print(f"invariants: ok ({len(public_modules())} public module(s), contracts, release config, module index, root template, ADR index)")
+    print(f"invariants: ok ({len(public_modules())} public module(s), contracts, release config, module index, adoption, root template, ADR index)")
     return 0
 
 

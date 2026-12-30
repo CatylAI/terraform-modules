@@ -21,8 +21,8 @@ It runs, in order:
 
 - tools and the exact Terraform version (`.terraform-version`)
 - fmt
-- invariants (`scripts/check_invariants.py`), and the tests of its module index and root template
-  checks
+- invariants (`scripts/check_invariants.py`), and the tests of its module index, adoption and
+  root template checks
 - interface: each module's inputs and outputs against its last release tag
   (`scripts/check_interface.py`), and that script's tests
 - releases: the release-please manifest and the pins in READMEs and examples against the release tags
@@ -72,6 +72,7 @@ Copy `modules/gcp/gcs-bucket` as the reference implementation, then:
 - set `module = "<provider>-<name>"` in the `context` call
 - add a release-please package
 - add a row for each need it meets to `docs/index.md`, and its row to the table in `README.md`
+- add its row to `docs/adoption.md` (MS-10.11)
 - run `scripts/check_invariants.py --write-digests`
 - write the tests before the resources
 - read the provider schema (`terraform providers schema -json`) rather than recalling attribute
