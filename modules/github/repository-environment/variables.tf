@@ -109,7 +109,7 @@ variable "deployment_branch_policy" {
 }
 
 variable "admin_bypass" {
-  description = "Whether admins may bypass the environment's protection rules. Default off. Turning it on is an opening (MS-5.3): it needs a justification of at least 20 characters, which stays in the root's tfvars because an environment has no description. Set when the environment is created, then not managed (ignore_changes): a GitHub App token can't read it and its updates reset it to true, so verify it with a user token (README, Admin bypass)."
+  description = "Whether admins may bypass the environment's protection rules. Default off. Turning it on is an opening (MS-5.3): it needs a justification of at least 20 characters, which stays in the root's tfvars because an environment has no description. Sent when the environment is created, then not managed (ignore_changes). A new environment can still come up with bypass on, because GitHub refuses the setting on a private repository on Pro or Team and the apply succeeds anyway. A GitHub App token can't read it and its updates reset it to true. Verify it with a user token after creating the environment (README, Admin bypass)."
   type = object({
     enabled       = optional(bool, false)
     justification = optional(string)

@@ -16,12 +16,13 @@ module "production" {
 }
 ```
 
-> **Admin bypass is set once, then ignored, and a GitHub App token resets it to `true`.** The
-> environment resource carries `lifecycle { ignore_changes = [can_admins_bypass] }`. A GitHub App
-> installation token can't read `can_admins_bypass` (it always sees `true`), and any update to the
-> environment made with one writes `true` back. Terraform can't hold the value, so verify it with a
-> **user token** after every apply that touched the environment:
-> `gh api repos/<owner>/<repo>/environments/<name> --jq .can_admins_bypass`. See
+> **A new environment can come up with admin bypass on, although the module asks for off.** On a
+> private repository on GitHub Pro or Team, GitHub refuses the setting and the apply still succeeds.
+> Terraform never corrects it, because the resource carries
+> `lifecycle { ignore_changes = [can_admins_bypass] }`: a GitHub App installation token can't read
+> the value (it always sees `true`), and any update to the environment made with one writes `true`
+> back. Check it with a **user token** after creating the environment, and after every apply that
+> touched it: `gh api repos/<owner>/<repo>/environments/<name> --jq .can_admins_bypass`. See
 > [Admin bypass](#admin-bypass).
 
 ## Names: `name` and `environment_name`
@@ -48,7 +49,7 @@ because:
 | Deployment refs | only the branch named `main` | `deployment_branch_policy = { branches = ["trunk"] }` for another branch name. With reviewers: wildcards (`["release/*"]`), `tags = ["v*"]`, `{ protected_branches = true, branches = [] }`, or `{ branches = [] }` for any ref |
 | Required reviewers | none | `reviewers = { users = [<id>], teams = [<id>] }`, at most six in total |
 | Self-review | blocked whenever reviewers are set | none (invariant) |
-| Admin bypass | off, set at creation and then ignored | `admin_bypass = { enabled = true, justification = "<at least 20 characters>" }` (MS-5.3) |
+| Admin bypass | asks for off at creation, then ignored; GitHub may leave it on (below) | `admin_bypass = { enabled = true, justification = "<at least 20 characters>" }` (MS-5.3) |
 | Variables | none | `variables = { DEPLOY_REGION = "us-east1" }` |
 | Secrets | never | none (invariant, MS-6.2): set environment secrets out of band |
 | Wait timer | none | not offered |
@@ -149,8 +150,8 @@ change to remove.
 ## Admin bypass
 
 Admin bypass lets a repository administrator deploy past every protection rule of the
-environment: the branch policy and the required reviewers. It is off by default. Turning it on is
-an opening under MS-5.3 (ADR-0023), accepted only with a justification:
+environment: the branch policy and the required reviewers. The module asks for off by default.
+Turning it on is an opening under MS-5.3 (ADR-0023), accepted only with a justification:
 
 ```hcl
 admin_bypass = {
@@ -159,21 +160,30 @@ admin_bypass = {
 }
 ```
 
-**What Terraform does with it.** `admin_bypass` is applied when the environment is created, and
-the resource then carries `lifecycle { ignore_changes = [can_admins_bypass] }`, so Terraform never
-plans a change to it again. The gate (`scripts/check_invariants.py`) refuses a change that drops
+**What Terraform does with it.** `admin_bypass` is sent when the environment is created, but GitHub
+does not always take it (next paragraph). The resource then carries
+`lifecycle { ignore_changes = [can_admins_bypass] }`, so Terraform never plans a change to it again,
+not even to correct it. The gate (`scripts/check_invariants.py`) refuses a change that drops
 that line.
 
-**Why.** GitHub App installation tokens, which CI commonly applies with, can't read
-`can_admins_bypass`: they always see `true`. And any update to the environment sent with one
+**A new environment can start with bypass on.** GitHub's own default is on. On a private repository
+on GitHub Pro or Team it answers a request that carries `can_admins_bypass` with HTTP 422. For an
+environment without reviewers, the provider's client library then repeats the request with only the
+branch policy, and the provider reports success
+([issue 3760](https://github.com/integrations/terraform-provider-github/issues/3760), open for
+provider 6.13.0). The apply is green, the state says `false`, and administrators can bypass the
+branch policy.
+
+**Why it is ignored after that.** GitHub App installation tokens, which CI commonly applies with,
+can't read `can_admins_bypass`: they always see `true`. And any update to the environment sent with one
 (a new reviewer, a changed branch policy) resets it to `true`, because the provider sends the
 value it read. Managing it on every apply would plan a change each time and still not hold the
 value. `ignore_changes` stops the endless diff; it does not stop an App-token update from turning
 admin bypass back on.
 
-**What you must do.** Treat the value as unverified after any apply that changed the environment
-through an App token, and check it with a **user token** (a person's `gh auth login`, or a
-fine-grained personal access token with administration read on the repository):
+**What you must do.** Treat the value as unverified after the apply that creates the environment,
+whatever token it used, and after any apply that changed the environment through an App token. Check
+it with a **user token** (a person's `gh auth login`, or a fine-grained personal access token with administration read on the repository):
 
 ```bash
 gh api repos/<owner>/<repo>/environments/<name> --jq .can_admins_bypass
@@ -187,7 +197,7 @@ check it again.
 
 | Pillar | Default | Trade-off |
 |---|---|---|
-| Security | Deployments only from the branch named `main`, which doesn't depend on how the branch is protected; self-review blocked with reviewers; admin bypass off, and on only with a justification (MS-5.3); no environment can be both reviewer-less and open; no secret inputs | Admin bypass off means an administrator can't hot-fix past the policy; that path is a reviewed change to `admin_bypass`. Terraform can't hold the value against an App token, so it needs a check with a user token. A repository deploying from several branches without reviewers must list each one |
+| Security | Deployments only from the branch named `main`, which doesn't depend on how the branch is protected; self-review blocked with reviewers; admin bypass asked for as off, and on only with a justification (MS-5.3); no environment can be both reviewer-less and open; no secret inputs | Admin bypass off means an administrator can't hot-fix past the policy; that path is a reviewed change to `admin_bypass`. Terraform can't guarantee the value when it creates the environment, or hold it against an App token, so it needs a check with a user token. A repository deploying from several branches without reviewers must list each one |
 | Reliability | Deployments come only from a branch whose changes passed its required checks | None |
 | Cost optimization | Nothing billed | Required reviewers on private repositories need Enterprise; the module works without them |
 | Operational excellence | One input shape across modules; the environment name is verbatim, so workflow references never change | None |
@@ -230,7 +240,7 @@ check it again.
 | environment_name | The GitHub environment's own name, used verbatim (for example production). Workflows reference it in `environment:`. It is unrelated to the environment in context, which no module reads (MS-3.5, ADR-0016). GitHub treats environment names case-insensitively. | `string` | n/a | yes |
 | name | Logical name of this instance, unique within the component. Kebab-case. It identifies the module call (for example orders-production) and is not sent to GitHub; the environment is named by environment_name. | `string` | n/a | yes |
 | repository | Name of the existing repository that owns the environment, without the owner (orders-service, not acme/orders-service). The owner is the provider's. | `string` | n/a | yes |
-| admin_bypass | Whether admins may bypass the environment's protection rules. Default off. Turning it on is an opening (MS-5.3): it needs a justification of at least 20 characters, which stays in the root's tfvars because an environment has no description. Set when the environment is created, then not managed (ignore_changes): a GitHub App token can't read it and its updates reset it to true, so verify it with a user token (README, Admin bypass). | ```object({ enabled = optional(bool, false) justification = optional(string) })``` | `{}` | no |
+| admin_bypass | Whether admins may bypass the environment's protection rules. Default off. Turning it on is an opening (MS-5.3): it needs a justification of at least 20 characters, which stays in the root's tfvars because an environment has no description. Sent when the environment is created, then not managed (ignore_changes). A new environment can still come up with bypass on, because GitHub refuses the setting on a private repository on Pro or Team and the apply succeeds anyway. A GitHub App token can't read it and its updates reset it to true. Verify it with a user token after creating the environment (README, Admin bypass). | ```object({ enabled = optional(bool, false) justification = optional(string) })``` | `{}` | no |
 | deployment_branch_policy | Which refs may deploy. The default allows only the branch named main. branches and tags are name patterns (GitHub's 'selected branches and tags'). protected_branches = true instead allows branches with classic branch protection, and requires branches = [] and tags = []. With protected_branches = false and no patterns, any ref may deploy. Without reviewers, only explicit branch names are accepted: no protected_branches, no wildcards (*, ?, [) and no tags, so the environment is never left open. | ```object({ protected_branches = optional(bool, false) branches = optional(set(string), ["main"]) tags = optional(set(string), []) })``` | `{}` | no |
 | enabled | Set false to create nothing. Every output is then null. | `bool` | `true` | no |
 | reviewers | Required reviewers, as numeric GitHub user and team ids. One approval releases the job, and the person who triggered it cannot approve it (self-review is always blocked when reviewers are set). At most six users and teams in total. On GitHub Free, Pro and Team, required reviewers work only in public repositories; leave this empty on a private repository and rely on the default policy, which deploys only from explicitly named branches (main), with approval at the pull request that changes them. | ```object({ users = optional(set(number), []) teams = optional(set(number), []) })``` | `{}` | no |
