@@ -172,7 +172,7 @@ variable "access" {
 
   validation {
     condition     = alltrue([for b in values(var.access) : !contains(["roles/owner", "roles/editor", "roles/viewer"], b.role)])
-    error_message = "access must not grant basic roles (roles/owner, roles/editor, roles/viewer) (module-standard MS-6.3)."
+    error_message = "access must not grant basic roles (roles/owner, roles/editor, roles/viewer) (module-standard MS-6.3). Use roles/artifactregistry.reader or roles/artifactregistry.writer, which this grants on the repository only."
   }
 
   validation {
