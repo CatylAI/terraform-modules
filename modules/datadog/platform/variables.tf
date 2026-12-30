@@ -263,8 +263,8 @@ variable "sensitive_data" {
                 datadog_sensitive_data_scanner_standard_pattern); keywords that must come shortly
                 before a match; exclude, attribute paths to leave alone; and action, redact (default),
                 hash, or none, which only tags the match
-    The original value is never kept. One root owns the scanner. It is a safety net: the data has left
-    your network by then, so stop it in the application first.
+    With redact or hash the original value is not kept; with none it stays in the log. One root owns the
+    scanner. It is a safety net: the data has left your network by then, so stop it in the application first.
   EOT
   type = object({
     filter   = optional(string, "*")
