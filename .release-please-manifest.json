@@ -12,7 +12,7 @@
   "modules/gcp/gke-cluster": "0.1.0",
   "modules/gcp/logging": "0.1.1",
   "modules/gcp/monitoring": "0.1.1",
-  "modules/gcp/platform-dashboard": "0.1.1",
+  "modules/gcp/platform-dashboard": "0.1.2",
   "modules/gcp/project-services": "0.2.1",
   "modules/gcp/pubsub-topic": "0.2.1",
   "modules/gcp/secret": "0.1.1",
