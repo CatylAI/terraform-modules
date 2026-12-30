@@ -17,7 +17,7 @@
   "modules/gcp/pubsub-topic": "0.2.1",
   "modules/gcp/secret": "0.1.1",
   "modules/gcp/service-account": "0.3.1",
-  "modules/gcp/service-dashboard": "0.1.1",
+  "modules/gcp/service-dashboard": "0.1.2",
   "modules/gcp/vpc-network": "0.1.0",
   "modules/gcp/workload-identity-pool": "0.1.0",
   "modules/github/app-installation": "0.2.1",
