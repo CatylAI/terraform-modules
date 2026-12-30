@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/CatylAI/terraform-modules/compare/gcp-gcs-bucket-v0.3.1...gcp-gcs-bucket-v0.3.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **gcp-artifact-registry-repo,gcp-gcs-bucket,gcp-secret,gcp-service-account:** say what to use instead of a basic role ([#150](https://github.com/CatylAI/terraform-modules/issues/150)) ([e1d1793](https://github.com/CatylAI/terraform-modules/commit/e1d1793c6333d3e18e47c52beb67ef02610f6031))
+
 ## [0.3.1](https://github.com/CatylAI/terraform-modules/compare/gcp-gcs-bucket-v0.3.0...gcp-gcs-bucket-v0.3.1) (2026-12-27)
 
 
