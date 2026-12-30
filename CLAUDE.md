@@ -21,8 +21,8 @@ It runs, in order:
 
 - tools and the exact Terraform version (`.terraform-version`)
 - fmt
-- invariants (`scripts/check_invariants.py`), and the tests of its module index and root template
-  checks
+- invariants (`scripts/check_invariants.py`), and its tests: the module index and root template
+  in `scripts/test_check_invariants.py`, the rules on each module in `scripts/test_module_rules.py`
 - interface: each module's inputs and outputs against its last release tag
   (`scripts/check_interface.py`), and that script's tests
 - releases: the release-please manifest and the pins in READMEs and examples against the release tags
