@@ -6,8 +6,9 @@ decision and this file is amended in the same change.
 
 Each rule has an id (`MS-n.m`). The gate, ADRs and review comments cite rules by id. A rule
 marked **[gate]** is enforced by `scripts/gate.sh`. A rule marked **[test]** is enforced by each
-module's `terraform test` suite. A rule with no mark is enforced in review, and should become
-**[gate]** when someone finds a way.
+module's `terraform test` suite. A rule marked **[review]** is held by the reviewer alone, and should
+become **[gate]** when someone finds a way. Every rule carries at least one mark; a rule with two says
+which part each holds. The gate fails on a rule with none.
 
 ---
 
@@ -19,13 +20,14 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   `gws`, `aws`, `datadog`, `grafana` (ADR-0027). `<name>` is kebab-case and names the thing, not
   the provider (`gcs-bucket`, not `google-storage-bucket`). **[gate]**
 - **MS-1.3** `modules/_internal/` holds modules that other modules call and consumers never
-  source directly. They are not released on their own (MS-10.4).
+  source directly. They are not released on their own (MS-10.4). **[review]**
 - **MS-1.4** Every module has, at minimum: `versions.tf`, `variables.tf`, `main.tf` (or files
   split by feature), `outputs.tf`, `README.md`, `tests/*.tftest.hcl`, `examples/minimal/`,
   `examples/complete/` and `.context-digest`. `_internal` modules need no examples and no
   digest. **[gate]**
 - **MS-1.5** A module is built only for a named consumer: one that is live, or one whose root is
   built in the same wave, alongside the module. Speculative modules are not merged (ADR-0004).
+  **[review]**
 
 ## MS-2 Inputs
 
@@ -64,21 +66,22 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   ```
 
   `context` is validated once, inside `_internal/context` (MS-3). A module does not re-validate
-  it.
+  it. **[gate]**: the order, and the type of `context`. **[review]**: the rest.
 - **MS-2.3** `name_override` (`string`, default `null`) is the only way to break the naming
   convention. It exists to adopt resources whose names predate this standard, with zero
   diff (ADR-0013). New resources leave it null. Only a module that computes a resource name from
   `context` offers it. A module whose resources have no name (API enablement) or take their name
-  verbatim (GitHub modules, ADR-0016) omits it.
+  verbatim (GitHub modules, ADR-0016) omits it. **[review]**
 - **MS-2.4** Inputs that a caller must decide have **no default**: anything that differs
   between environments or deployments, such as project IDs, locations, sizes and images.
   A forgotten value must fail at plan time, not quietly pick something. A value a deploy pipeline
   changes after creation, such as a Cloud Run image, is still required: it seeds the resource and
   the module then ignores it (ADR-0019), unless the caller says Terraform owns the image (ADR-0035).
+  **[review]**
 - **MS-2.5** Related settings are grouped into one `object` with `optional(type, default)`
   attributes, `default = {}` and `nullable = false`. The caller overrides one attribute and keeps
   the secure default for the rest. Loose `enable_x` scalars are not used; the group carries its
-  own `enabled`.
+  own `enabled`. **[review]**
 
   ```hcl
   variable "versioning" {
@@ -107,7 +110,7 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   passing `null` gets the default rather than a crash. The exceptions are the inputs where null is a
   value of its own, listed with their ADR in `scripts/check_invariants.py` (ADR-0038). **[gate]**
 - **MS-2.9** A rule that must stop a plan is a `validation`, a `precondition` or a `postcondition`. A
-  `check` block only warns, so use one only where the plan should go ahead anyway.
+  `check` block only warns, so use one only where the plan should go ahead anyway. **[review]**
 
 ## MS-3 Context, naming and labels
 
@@ -129,7 +132,7 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   `var.name` verbatim and apply no labels (ADR-0016). The prefix is `context.name_prefix` when the
   caller sets it, otherwise `<tenant>-<environment>-<component>`. `name_override` replaces the
   whole name, for adoption only (MS-2.3). A module states any length limit its resource type imposes, as a
-  `precondition` on the resource.
+  `precondition` on the resource. **[review]**
 - **MS-3.4** Every labelable resource gets `module.context.labels`. That map holds the caller's
   `context.labels` plus the reserved keys `managed-by=terraform`, `tenant`, `environment`,
   `component`, `repo` and `module`. Reserved keys win over caller keys. Values are lowercased and
@@ -145,18 +148,18 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   `for_each = var.enabled ? var.x : {}`. **[test]**: a run with `enabled = false` asserts zero
   resources.
 - **MS-4.2** Outputs read singletons through `one(resource.x[*].attr)`, so a disabled module
-  yields `null` rather than an index error.
+  yields `null` rather than an index error. **[review]**
 - **MS-4.3** Repeated nested blocks are `dynamic` over a `map(object)` (MS-2.6). An optional
   nested block that appears zero or one times is `dynamic` over
-  `var.x.enabled ? [var.x] : []`.
+  `var.x.enabled ? [var.x] : []`. **[review]**
 
 ## MS-5 Secure by default, and the override rule
 
 - **MS-5.1** Every default is the production-grade value: encrypted, private, versioned,
   backed up, deletion-protected, logged. A cheaper or looser setting is an explicit override in
-  the root's tfvars, where review sees it.
+  the root's tfvars, where review sees it. **[review]**
 - **MS-5.2** **The override rule.** A knob exists for what a deployment legitimately differs
-  on. There is no knob for an invariant (MS-6).
+  on. There is no knob for an invariant (MS-6). **[review]**
 - **MS-5.3** A dangerous but legitimate opening needs an object whose `enabled = true` is
   accepted only with a `justification` of at least 20 characters, enforced by validation. A
   public bucket and a public ingress are the known GCP cases. On GitHub, a ruleset bypass actor
@@ -183,6 +186,8 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
     safer than an apply that loosens a live organisation. Retire such a module with
     `removed { lifecycle { destroy = false } }`.
 
+  **[gate]**: the literals on the resources named in `scripts/check_invariants.py`. **[review]**: the rest.
+
 - **MS-5.5** **At least two zones by default** (ADR-0021). Where a resource can run in one zone
   or several, the default spans at least two zones of one region: Cloud SQL `REGIONAL`, GKE
   regional clusters, regional (never zonal) buckets, disks and instance groups. A single-zone
@@ -191,10 +196,10 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   and wait until scale and demand warrant them. **[test]**
 - **MS-5.6** **Supply chain** (ADR-0022). Compute that runs images (Cloud Run, GKE) enforces the
   project's Binary Authorization policy by default. The policy itself is the project's, managed
-  in its root, so a module never ships a policy of its own.
+  in its root, so a module never ships a policy of its own. **[review]**
 - **MS-5.7** An identity that copies data (backup, export, replication) can read everything it could
   copy. Grant it only the data it copies, on those resources. Where only a broad role exists, deny it
-  the rest.
+  the rest. **[review]**
 
 ## MS-6 Invariants (no knob, ever)
 
@@ -221,18 +226,18 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
 
   Any other provider takes the floor its module needs, capped at the next major. **[gate]**
 - **MS-7.2** Roots pin the exact CLI in `.terraform-version` (1.16.4 today), constrain each
-  provider with `~>`, and commit `.terraform.lock.hcl`.
+  provider with `~>`, and commit `.terraform.lock.hcl`. **[review]**
 - **MS-7.3** Modules and their examples do not commit lock files; the consumer's lock file is the
-  one that matters. **[gate]** through `.gitignore`.
+  one that matters. **[gate]**: none is tracked.
 
 ## MS-8 Outputs
 
 - **MS-8.1** An output is an API. Every output has a `description`. **[gate]**
-- **MS-8.2** Export the attributes consumers use, never whole resource objects.
+- **MS-8.2** Export the attributes consumers use, never whole resource objects. **[review]**
 - **MS-8.3** `sensitive = true` on anything that would leak in a CI log. That only redacts the CLI
-  output; the value is still in state.
+  output; the value is still in state. **[review]**
 - **MS-8.4** Values that applications read at runtime (12-factor IV) are published to Secret
-  Manager or as service environment, not consumed through `terraform_remote_state`.
+  Manager or as service environment, not consumed through `terraform_remote_state`. **[review]**
 
 ## MS-9 Testing and static checks
 
@@ -249,7 +254,7 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   every input group. Both must pass `terraform validate`. **[gate]**
 - **MS-9.3** Integration tests (`command = apply`) run against the sandbox project, nightly and
   on release PRs. They are not part of the local gate. Until the sandbox exists, this is listed
-  under "Not yet verified".
+  under "Not yet verified". **[review]**
 - **MS-9.4** `trivy config` runs over every module. Each suppression in `.trivyignore.yaml` is scoped to paths and carries a
   comment naming the rule, why it does not apply, and where the control lives instead. **[gate]**
 - **MS-9.5** `tflint` runs with the terraform ruleset `all` preset and the google ruleset.
@@ -270,14 +275,17 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   `tf.sh` is held to this in review.
 - **MS-10.3** A module stays `0.x` until its first consumer migrates onto it with a zero-diff
   plan, then cuts `1.0.0`. A breaking change after that is a major release, and its
-  `CHANGELOG.md` entry carries the migration, including `moved` blocks.
+  `CHANGELOG.md` entry carries the migration, including `moved` blocks. **[review]**
 - **MS-10.4** A change under `modules/_internal/` changes the behavior of every module that
   calls it, but release-please only bumps the packages whose paths changed. Each module
   therefore holds `.context-digest`, the SHA-256 of the tree of every `_internal` module it
   calls. The gate fails while any digest is stale. Refreshing the digests touches every
   dependent module, so release-please bumps each one (ADR-0012, ADR-0027). **[gate]**
 - **MS-10.5** Commits follow Conventional Commits with the module as scope:
-  `feat(gcp-gcs-bucket): ...`.
+  `feat(gcp-gcs-bucket): ...`. The pull request title is that commit. When its type cuts a release
+  (`feat`, `fix`, `perf`, `revert`, `deps` or a `!`), its scope names every module whose files it
+  changes, separated by commas. A module where only `.context-digest` changed needs no mention; the
+  scope is then the `_internal` module (`fix(context): ...`). **[gate]** on a pull request (`scripts/check_interface.py`)
 - **MS-10.6** Each module's inputs and outputs are compared with its last release tag. A breaking
   difference fails the gate unless it is declared as release-please reads it: `!` in the pull request
   title, or a `BREAKING CHANGE:` line in its body. Breaking means an input or output removed or
@@ -286,7 +294,7 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   (`scripts/check_interface.py`)
 - **MS-10.7** Anything another repository reads is renamed or removed in the order given in
   [renaming and removing](../guides/renaming-and-removal.md): new name first, old one dated, proof that
-  nobody reads it, then removal.
+  nobody reads it, then removal. **[review]**
 - **MS-10.8** A module's version in `.release-please-manifest.json` is never below its newest release.
   Release pull requests all edit that file, so one built from an older copy can put another module's
   version back. The release workflow runs one at a time and drops no run. Merge the next release pull request only after the release run of the last one has
@@ -306,10 +314,10 @@ These rules govern root modules in consumer repos. `templates/root-gcp/` impleme
 
 - **MS-11.1** One root per component. Environments differ only by
   `envs/common.tfvars` + `envs/<env>.tfvars` + `envs/<env>.gcs.tfbackend`. No workspaces, no
-  Terragrunt, no per-environment `main.tf` (ADR-0003).
+  Terragrunt, no per-environment `main.tf` (ADR-0003). **[review]**
 - **MS-11.2** The environment comes from exactly one place: the CLI argument to `scripts/tf.sh`,
   passed as `-var environment=<env>`. tfvars do not set it, so a tfvars file can never disagree
-  with the backend it is planned against.
+  with the backend it is planned against. **[gate]** (`scripts/test_tf_sh.sh`)
 - **MS-11.3** `tf.sh` refuses to run in these cases:
   - a local `terraform.tfstate` exists (a partial backend has silently fallen back to local
     state)
@@ -325,8 +333,9 @@ These rules govern root modules in consumer repos. `templates/root-gcp/` impleme
   (`scripts/test_tf_sh.sh`)
 - **MS-11.4** State lives in a GCS bucket under the prefix `<repo>/<component>/<env>`. It is read
   and written by the stack's own service account, which an IAM condition limits to that prefix.
+  **[review]**
 - **MS-11.5** Roots set the provider's `default_labels` from the same context, so resources
-  written inline in a root are labeled too.
+  written inline in a root are labeled too. **[review]**
 - **MS-11.6** The template carries `CLAUDE.md`, the rules for a coding agent working in a root: look
   the need up in [the index](../index.md) before writing a `resource` block, call the module pinned to
   its own tag, ask for a module when none fits, run Terraform through `tf.sh`, and adopt with a plan
@@ -336,6 +345,8 @@ These rules govern root modules in consumer repos. `templates/root-gcp/` impleme
   the file is held in review.
 
 ## MS-12 Twelve-factor mapping
+
+How the rules above deliver each factor. **[review]**
 
 | Factor | How the standard delivers it |
 |---|---|
@@ -374,11 +385,11 @@ applies to `modules/aws/` when it is used.
   reserves capacity or multiplies cost has a default of the smallest correct value, and growth is
   reached by changing inputs in tfvars, never by changing or replacing a module. That includes
   minimum instances, read replicas, machine tiers, committed throughput and a second region.
-  Redundancy across zones within one region is not capacity: it is safety (MS-5.5).
+  Redundancy across zones within one region is not capacity: it is safety (MS-5.5). **[review]**
 - **MS-14.2** A module never reserves capacity by default. A minimum instance count above zero,
   a read replica or a second region is an explicit input, and the module's README states its cost
   shape. A zonal standby required by MS-5.5 is the one exception, and its README cost shape says
-  so.
+  so. **[review]**
 - **MS-14.3** Every default that accumulates history has a bounded retention by default:
   noncurrent object versions, soft-deleted objects, logs, backups, images and time-partitioned
   data. Live current-state data (a table, an object's current version) is never expired by default. An unbounded
@@ -386,9 +397,9 @@ applies to `modules/aws/` when it is used.
   **[test]**
 - **MS-14.4** Growth paths are tested. A module's `examples/complete` and tests include the
   growth-scale settings (HA, CMEK, larger tiers), so the path from the minimal call to the large
-  one is exercised before anyone needs it.
+  one is exercised before anyone needs it. **[review]**
 - **MS-14.5** Every module's README has a "Cost shape" line: what is billed, what drives it, and
-  which input changes it. **[gate]**: the section is there. What it says is held in review.
+  which input changes it. **[gate]**: the section is there. **[review]**: what it says.
 
 ## MS-15 Public-ready
 
@@ -401,8 +412,9 @@ Modules are published publicly (ADR-0014). Nothing in a module may assume CatylA
   identifiers: projects, buckets, runners and internal repositories. **[gate]**
 - **MS-15.2** An organisation's policy lives in its roots, not its modules: which tenants exist,
   which environments are allowed, and which regions are permitted. `templates/root-gcp` shows
-  CatylAI's policy as root-level validation.
+  CatylAI's policy as root-level validation. **[review]**
 - **MS-15.3** Everything a different organisation would reasonably change is an input with a
   sensible default: the environment vocabulary, the name prefix, labels, locations and sizes.
+  **[review]**
 - **MS-15.4** README examples and `examples/` must work for a stranger who has only the README:
-  no reference to internal documents or repositories in the usage path.
+  no reference to internal documents or repositories in the usage path. **[review]**

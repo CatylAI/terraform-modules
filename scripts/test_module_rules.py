@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Tests the checks of scripts/check_invariants.py that hold each module to the standard's written rules
-(MS-1.2, MS-2.8, MS-7.1, MS-13, MS-14.5), and the sign-off on each ADR. Each test breaks one rule in a
+(MS-1.2, MS-2.8, MS-7.1, MS-7.3, MS-13, MS-14.5), the mark on each rule, and the sign-off on each ADR. Each test breaks one rule in a
 scratch copy of two real modules."""
 
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -44,7 +45,7 @@ class ModuleRules(unittest.TestCase):
             self.assertIn(fragment, line)
 
     def test_the_modules_as_they_are_pass(self):
-        for check in ("module_paths", "nullable", "versions", "readme_sections", "adr_index"):
+        for check in ("module_paths", "nullable", "versions", "rule_marks", "readme_sections", "adr_index"):
             with self.subTest(check):
                 self.assert_fails(getattr(check_invariants, f"check_{check}"))
 
@@ -123,6 +124,39 @@ class ModuleRules(unittest.TestCase):
     def test_floors_missing_from_the_standard(self):
         self.edit("docs/spec/module-standard.md", "  - `google >= 8.3, < 9.0`\n", "")
         self.assert_fails(check_invariants.check_versions, "cannot read the version floors")
+
+    # MS-7.3
+
+    def test_lock_files(self):
+        self.assert_fails(check_invariants.check_lock_files, "git lists no files here")
+        lock = f"{SECRET}/.terraform.lock.hcl"
+        (self.root / lock).write_text("")
+        shutil.copy(REPO / ".gitignore", self.root)
+        for args in (["init", "-q"], ["add", "-A"]):
+            subprocess.run(["git", *args], cwd=self.root, check=True)
+        self.assert_fails(check_invariants.check_lock_files)
+        subprocess.run(["git", "add", "-f", lock], cwd=self.root, check=True)
+        self.assert_fails(check_invariants.check_lock_files, f"{lock}: lock file is tracked")
+
+    # The mark on each rule
+
+    def test_rule_without_a_mark(self):
+        spec = "docs/spec/module-standard.md"
+        for old, new, rule in (
+            ("source directly. They are not released on their own (MS-10.4). **[review]**", "", "MS-1.3 has"),
+            ("**[gate]**: grep for", "grep for", "MS-6.1 has"),
+            ("How the rules above deliver each factor. **[review]**", "", "MS-12 has"),
+            ("## MS-14 ", "- **MS-13.9** A new rule.\n\n## MS-14 ", "MS-13.9 has"),
+        ):
+            with self.subTest(rule):
+                kept = (self.root / spec).read_text()
+                self.edit(spec, old, new)
+                self.assert_fails(check_invariants.check_rule_marks, rule)
+                (self.root / spec).write_text(kept)
+
+    def test_standard_with_no_rules(self):
+        (self.root / "docs/spec/module-standard.md").write_text("# The standard\n")
+        self.assert_fails(check_invariants.check_rule_marks, "no rules found")
 
     # MS-13 and MS-14.5
 

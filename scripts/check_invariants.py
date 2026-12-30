@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -370,6 +371,32 @@ def check_versions() -> None:
                 fail("MS-7.1", module, f'{name} is "{version}"; use a floor capped at the next major, such as ">= 5.3, < 6.0"')
 
 
+def check_lock_files() -> None:
+    """MS-7.3: .gitignore keeps lock files out, and `git add -f` gets past it."""
+    done = subprocess.run(["git", "ls-files", "--", "modules"], cwd=ROOT, capture_output=True, encoding="utf-8")
+    tracked = done.stdout.splitlines()
+    if not tracked:
+        fail("MS-7.3", "modules", "git lists no files here, so lock files cannot be checked")
+    for name in tracked:
+        if name.endswith(".terraform.lock.hcl"):
+            fail("MS-7.3", name, "lock file is tracked; the consumer's is the one that matters")
+
+
+def check_rule_marks() -> None:
+    """Every rule of the standard names what holds it. A section with no numbered rules is one rule."""
+    spec = ROOT / "docs/spec/module-standard.md"
+    sections = re.split(r"(?m)^## (MS-\d+) .*\n", spec.read_text(encoding="utf-8"))
+    if len(sections) == 1:
+        fail("standard", spec, "no rules found")
+    for section, body in zip(sections[1::2], sections[2::2]):
+        rules = re.split(r"(?m)^(?:- \*\*(?:MS-[\d.]+)\*\*|\d+\.) ", body)
+        ids = re.findall(r"(?m)^(?:- \*\*MS-([\d.]+)\*\*|(\d+)\.) ", body)
+        names = [f"MS-{a}" if a else f"{section}.{b}" for a, b in ids]
+        for name, text in zip(names, rules[1:]) if names else [(section, body)]:
+            if not re.search(r"\*\*\[(gate|test|review)\]\*\*", text):
+                fail("standard", spec, f"{name} has no mark; add **[gate]**, **[test]** or **[review]**")
+
+
 PILLARS = ("Security", "Reliability", "Cost optimization", "Operational excellence", "Performance", "Sustainability")
 
 
@@ -654,6 +681,8 @@ def main() -> int:
         check_module_code(module, public=True)
     check_nullable()
     check_versions()
+    check_lock_files()
+    check_rule_marks()
     check_readme_sections()
     check_contracts()
     check_public_ready()
