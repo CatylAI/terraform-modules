@@ -9,6 +9,14 @@ on:
 permissions:
   contents: read
 
+# One run at a time, in order, and none dropped. Runs that overlap overwrite each other's release
+# pull requests, and every one of those carries the shared manifest. `queue: max` keeps every waiting
+# run; without it a third run would cancel the second.
+concurrency:
+  group: release
+  cancel-in-progress: false
+  queue: max
+
 jobs:
   release-please:
     runs-on: ubuntu-latest

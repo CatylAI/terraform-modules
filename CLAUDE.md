@@ -21,6 +21,8 @@ It runs, in order:
 - invariants (`scripts/check_invariants.py`)
 - interface: each module's inputs and outputs against its last release tag
   (`scripts/check_interface.py`), and that script's tests
+- releases: the release-please manifest and the pins in READMEs and examples against the release tags
+  (`scripts/check_releases.py`), and that script's tests
 - tf.sh tests
 - per-module `validate` and `terraform test` (mock providers)
 - examples `validate`
@@ -48,7 +50,8 @@ A missing tool fails the gate.
    test fail. A failing `run` skips the runs after it, so fix the first failure first.
 6. **The release rule.** Conventional Commits scoped to the module id (`gcp-gcs-bucket`). Every
    module has a `release-please-config.json` package. Never hand-edit `CHANGELOG.md` or the
-   manifest.
+   manifest, except to repair a manifest version the gate reports as behind its tag. Merge release
+   pull requests one at a time, each after the last one's release run has finished (this sentence: review).
 7. **The interface rule.** A breaking change to a module's inputs or outputs carries `!` in the pull
    request title, which becomes the commit on `main` (MS-10.6). Rename and remove by
    `docs/guides/renaming-and-removal.md`.
