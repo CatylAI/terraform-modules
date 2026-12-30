@@ -11,6 +11,8 @@
 - Superseded text moves to `docs/adr/archive/`; it is never deleted.
 - A deviation from `docs/spec/module-standard.md` is a decision. A chosen deviation names who
   signed it off.
+- `Decided by:` is on every record. While a record is `Proposed` it starts with `pending`, and the
+  person who accepts it replaces that with their name and the date. The gate checks both.
 
 ## Index
 
@@ -47,3 +49,4 @@
 | [0035](0035-choose-the-cloud-run-image-owner.md) | The caller chooses who owns a Cloud Run image; the pipeline stays the default | Accepted |
 | [0036](0036-repository-dependabot-security-updates.md) | github/repository can manage Dependabot security updates; unmanaged by default | Accepted |
 | [0037](0037-dashboards-are-defined-once.md) | Dashboards are defined once and drawn for Cloud Monitoring and Grafana | Accepted |
+| [0038](0038-null-as-a-value-of-its-own.md) | Two inputs with a default keep accepting null, because null means something | Proposed |
