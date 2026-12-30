@@ -57,7 +57,7 @@ Each module is released on its own tag. Pin it from this repository:
 
 ```hcl
 module "uploads" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v0.3.1" # x-release-please-version
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v0.3.2" # x-release-please-version
   # ...
 }
 ```

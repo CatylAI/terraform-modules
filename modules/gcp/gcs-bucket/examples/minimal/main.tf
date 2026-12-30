@@ -1,5 +1,5 @@
 # The smallest correct call: every secure default applies. A consumer sources the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v0.3.1" # x-release-please-version
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v0.3.2" # x-release-please-version
 module "bucket" {
   source = "../.."
 
