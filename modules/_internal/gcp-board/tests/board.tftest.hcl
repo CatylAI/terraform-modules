@@ -120,8 +120,8 @@ run "leaves_out_defaults" {
   }
 
   assert {
-    condition     = length(regexall("\"(?:xPos|yPos|value)\":0[,}]|\"thresholds\":\\[\\]|dividerBelow", output.dashboard_json)) == 0
-    error_message = "a position or a limit of 0, an empty list of thresholds and a heading's missing divider must be left out."
+    condition     = length(regexall("\"(?:xPos|yPos|value)\":0[,}]|\"thresholds\":\\[\\]|\"legendTemplate\":\"\"|dividerBelow", output.dashboard_json)) == 0
+    error_message = "a position or a limit of 0, an empty list of thresholds, an empty legend and a heading's missing divider must be left out."
   }
 
   assert {

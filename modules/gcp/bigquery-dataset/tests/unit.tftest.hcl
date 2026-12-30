@@ -258,6 +258,18 @@ run "rejects_public_access" {
   expect_failures = [var.access]
 }
 
+run "rejects_public_access_behind_a_prefix" {
+  command = plan
+  variables { access = { read = { role = "roles/bigquery.dataViewer", members = { everyone = "iamMember:allUsers" } } } }
+  expect_failures = [var.access]
+}
+
+run "rejects_public_access_for_any_signed_in_user" {
+  command = plan
+  variables { access = { read = { role = "roles/bigquery.dataViewer", members = { everyone = "iamMember:allAuthenticatedUsers" } } } }
+  expect_failures = [var.access]
+}
+
 run "rejects_empty_members" {
   command = plan
   variables { access = { read = { role = "roles/bigquery.dataViewer", members = {} } } }

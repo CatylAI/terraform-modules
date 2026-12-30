@@ -188,7 +188,7 @@ import {
 
 | Name | Description |
 | ---- | ----------- |
-| ca_certificate | Base64-encoded cluster CA certificate, for clients that still connect through an IP endpoint. Null when the module is disabled. |
+| ca_certificate | Base64-encoded cluster CA certificate. The DNS endpoint does not need it, and this module turns the IP endpoints off; it is here for tools that ask for one. Null when the module is disabled. |
 | dns_endpoint | The control plane's DNS-based endpoint, the only one the cluster has (gke-<id>.<region>.gke.goog). Clients authenticate with IAM; no CA certificate is needed. Null when the module is disabled. |
 | id | Cluster id, projects/<project>/locations/<region>/clusters/<name>. Null when the module is disabled. |
 | location | Cluster location (the region). Null when the module is disabled. |

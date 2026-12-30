@@ -31,18 +31,17 @@ module "layout" {
   panels         = { for k, p in local.panels : k => { type = p.type, height = p.height } }
 }
 
-# Google leaves a field out when it stores the default, a threshold of 0 included, and adds an empty
+# Google leaves a field out when it stores the default, a threshold of 0 or an empty legend included, and adds an empty
 # text style. Writing them any other way would show every dashboard as changed in every plan.
 locals {
   widgets = { for k in keys(module.layout.shown) : k => merge(
     { title = replace(local.panels[k].title, "$window", var.window) },
     { for name, v in { xyChart = merge({
-      dataSets = [for q in local.queries[k] : {
+      dataSets = [for q in local.queries[k] : merge({
         timeSeriesQuery = q.source
         plotType        = local.panels[k].type == "bars" ? "STACKED_BAR" : "LINE"
-        legendTemplate  = q.legend
         targetAxis      = "Y1"
-      }]
+      }, { for x in [q.legend] : "legendTemplate" => x if x != "" })]
       yAxis = { scale = "LINEAR" }
       },
       # Google draws a chart's thresholds in one color, so only the limit itself, not the early warning.

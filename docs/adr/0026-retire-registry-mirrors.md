@@ -31,8 +31,8 @@ Decided by: Shawn LoPresto, 2026-12-26. Supersedes ADR-0018; amends ADR-0014
 - A module that calls another module does so by relative path inside this repository. There is no
   registry address for it.
 - The repository variable `MIRRORS_ENABLED`, the variable `MIRROR_APP_ID` and the secret
-  `MIRROR_APP_PRIVATE_KEY` are unused, and so is the GitHub App behind them. Removing them is a
-  manual step outside this change.
+  `MIRROR_APP_PRIVATE_KEY` were unused, and so was the GitHub App behind them. The secret and both
+  variables were deleted on 2026-12-30; uninstalling the App is a manual step.
 - A module released after this change has a higher version here than in its archived mirror.
 
 ## Alternatives

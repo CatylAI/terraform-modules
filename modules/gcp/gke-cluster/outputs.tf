@@ -19,7 +19,7 @@ output "dns_endpoint" {
 }
 
 output "ca_certificate" {
-  description = "Base64-encoded cluster CA certificate, for clients that still connect through an IP endpoint. Null when the module is disabled."
+  description = "Base64-encoded cluster CA certificate. The DNS endpoint does not need it, and this module turns the IP endpoints off; it is here for tools that ask for one. Null when the module is disabled."
   value       = try(google_container_cluster.this[0].master_auth[0].cluster_ca_certificate, null)
 }
 

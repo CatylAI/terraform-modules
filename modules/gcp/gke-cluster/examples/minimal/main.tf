@@ -1,5 +1,5 @@
 # The smallest correct call: a private Autopilot cluster on the STABLE channel, reachable only
-# through its IAM-gated DNS endpoint from inside Google Cloud.
+# through its DNS endpoint: from any network, by callers IAM allows (ADR-0024).
 # A consumer sources the module by tag:
 #   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gke-cluster?ref=gcp-gke-cluster-v0.1.0" # x-release-please-version
 module "cluster" {
