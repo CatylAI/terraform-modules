@@ -6,7 +6,7 @@ delivered, and the bindings that let named principals publish or subscribe. It f
 
 ```hcl
 module "tasks" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/pubsub-topic?ref=gcp-pubsub-topic-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/pubsub-topic?ref=gcp-pubsub-topic-v0.2.1" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "tasks"       # topic: <tenant>-<environment>-<component>-tasks

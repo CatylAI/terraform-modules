@@ -1,5 +1,5 @@
 # The smallest correct call. A consumer sources the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/app-installation?ref=github-app-installation-v0.1.0"
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/app-installation?ref=github-app-installation-v0.2.1" # x-release-please-version
 module "app_installation" {
   source = "../.."
 

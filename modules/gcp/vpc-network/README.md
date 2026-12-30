@@ -7,7 +7,7 @@ It follows [the module standard](../../../docs/spec/module-standard.md).
 
 ```hcl
 module "network" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/vpc-network?ref=gcp-vpc-network-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/vpc-network?ref=gcp-vpc-network-v0.1.0" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "main"        # network: <tenant>-<environment>-<component>-main
@@ -94,7 +94,7 @@ Set `name_override` to the network's name, add a `moved` block for each resource
 
 ```hcl
 module "network" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/vpc-network?ref=gcp-vpc-network-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/vpc-network?ref=gcp-vpc-network-v0.1.0" # x-release-please-version
 
   context       = local.context
   name          = "main"

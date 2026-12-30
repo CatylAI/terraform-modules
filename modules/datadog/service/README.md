@@ -7,7 +7,7 @@ groups, so a team can move from one to the other. It follows
 
 ```hcl
 module "api_monitoring" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/datadog/service?ref=datadog-service-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/datadog/service?ref=datadog-service-v0.1.0" # x-release-please-version
 
   context     = local.context # tenant, environment, component, repo from the root
   name        = "api"

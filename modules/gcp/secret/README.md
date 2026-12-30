@@ -6,7 +6,7 @@ creates a version, so no secret value ever enters plan or state (ADR-0006). It f
 
 ```hcl
 module "orders_db_dsn" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/secret?ref=gcp-secret-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/secret?ref=gcp-secret-v0.1.1" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "db-dsn"      # id: <tenant>-<environment>-<component>-db-dsn

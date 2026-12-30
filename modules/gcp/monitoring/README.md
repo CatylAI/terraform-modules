@@ -6,7 +6,7 @@ names are adjusted. It follows [the module standard](../../../docs/spec/module-s
 
 ```hcl
 module "alerts" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/monitoring?ref=gcp-monitoring-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/monitoring?ref=gcp-monitoring-v0.1.1" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "alerts"

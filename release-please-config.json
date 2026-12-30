@@ -8,6 +8,7 @@
   "always-update": true,
   "bump-minor-pre-major": true,
   "bump-patch-for-minor-pre-major": false,
+  "extra-files": ["README.md", "examples/minimal/main.tf"],
   "packages": {
     "modules/datadog/platform": {
       "component": "datadog-platform",
@@ -47,7 +48,8 @@
     },
     "modules/gcp/gcs-bucket": {
       "component": "gcp-gcs-bucket",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": ["README.md", "examples/minimal/main.tf", "/README.md"]
     },
     "modules/gcp/gke-cluster": {
       "component": "gcp-gke-cluster",

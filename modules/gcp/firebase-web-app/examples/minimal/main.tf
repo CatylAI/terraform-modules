@@ -1,6 +1,6 @@
 # The smallest correct call: Google sign-in for one site, and a browser key that works on that site
 # only. A consumer sources the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/firebase-web-app?ref=gcp-firebase-web-app-v0.1.0"
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/firebase-web-app?ref=gcp-firebase-web-app-v0.1.0" # x-release-please-version
 module "web_app" {
   source = "../.."
 

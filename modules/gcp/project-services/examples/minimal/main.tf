@@ -1,6 +1,6 @@
 # The smallest correct call: one API, kept enabled if the entry is ever removed. A consumer sources
 # the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/project-services?ref=gcp-project-services-v0.1.0"
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/project-services?ref=gcp-project-services-v0.2.1" # x-release-please-version
 module "services" {
   source = "../.."
 

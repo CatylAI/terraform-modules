@@ -7,7 +7,7 @@ itself. Each part is optional, and with none set the module creates nothing. Ser
 
 ```hcl
 module "platform" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/datadog/platform?ref=datadog-platform-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/datadog/platform?ref=datadog-platform-v0.1.0" # x-release-please-version
 
   context     = local.context # tenant, environment, component, repo from the root
   name        = "platform"

@@ -1,7 +1,7 @@
 # The smallest correct call: automatic replication, Google-managed keys, deletion protection, and
 # nobody granted access. No value is ever written; seed it outside Terraform.
 # A consumer sources the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/secret?ref=gcp-secret-v0.1.0"
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/secret?ref=gcp-secret-v0.1.1" # x-release-please-version
 module "secret" {
   source = "../.."
 

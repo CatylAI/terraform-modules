@@ -7,7 +7,7 @@ alert, an alarm for when monitoring itself fails, and a dashboard across all ser
 
 ```hcl
 module "platform" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/grafana/platform?ref=grafana-platform-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/grafana/platform?ref=grafana-platform-v0.2.0" # x-release-please-version
 
   context            = local.context # tenant, environment, component, repo from the root
   name               = "platform"

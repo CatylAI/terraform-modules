@@ -11,7 +11,7 @@ itself sets `image_owner = "terraform"` ([below](#who-owns-the-image)).
 
 ```hcl
 module "api" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/cloud-run-service?ref=gcp-cloud-run-service-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/cloud-run-service?ref=gcp-cloud-run-service-v0.4.0" # x-release-please-version
 
   context         = local.context # tenant, environment, component, repo from the root
   name            = "api"         # service: <tenant>-<environment>-<component>-api

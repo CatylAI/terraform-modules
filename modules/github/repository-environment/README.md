@@ -7,7 +7,7 @@ reviewers, only branches named exactly may deploy (by default, `main`). It follo
 
 ```hcl
 module "production" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/repository-environment?ref=github-repository-environment-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/repository-environment?ref=github-repository-environment-v0.2.1" # x-release-please-version
 
   context          = local.context      # tenant, environment, component, repo from the root
   name             = "orders-production" # this module call, unique within the component

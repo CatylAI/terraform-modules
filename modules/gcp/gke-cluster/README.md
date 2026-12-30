@@ -14,7 +14,7 @@ Enable these APIs in the project's root (for example with `gcp/project-services`
 
 ```hcl
 module "cluster" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gke-cluster?ref=gcp-gke-cluster-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gke-cluster?ref=gcp-gke-cluster-v0.1.0" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "main"        # cluster: <tenant>-<environment>-<component>-main

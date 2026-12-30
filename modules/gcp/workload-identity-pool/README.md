@@ -6,7 +6,7 @@ workload signs in to Google Cloud with a short-lived token and no stored key. It
 
 ```hcl
 module "wif" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/workload-identity-pool?ref=gcp-workload-identity-pool-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/workload-identity-pool?ref=gcp-workload-identity-pool-v0.1.0" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "ci"          # pool id: <tenant>-<environment>-<component>-ci

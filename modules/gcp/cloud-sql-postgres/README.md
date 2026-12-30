@@ -6,7 +6,7 @@ every login is an IAM identity. It follows [the module standard](../../../docs/s
 
 ```hcl
 module "postgres" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/cloud-sql-postgres?ref=gcp-cloud-sql-postgres-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/cloud-sql-postgres?ref=gcp-cloud-sql-postgres-v0.1.1" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "main"        # instance: <tenant>-<environment>-<component>-main

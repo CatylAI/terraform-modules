@@ -6,7 +6,7 @@ variables, every protection on by default. It follows
 
 ```hcl
 module "orders_service" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/repository?ref=github-repository-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/repository?ref=github-repository-v0.3.0" # x-release-please-version
 
   context    = local.context  # validated; the name and settings do not depend on it
   name       = "orders-service" # the repository name, verbatim

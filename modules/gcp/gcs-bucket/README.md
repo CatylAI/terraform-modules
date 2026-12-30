@@ -5,7 +5,7 @@ A Cloud Storage bucket with every protection on by default. It follows
 
 ```hcl
 module "uploads" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v0.3.1" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "uploads"     # bucket: <tenant>-<environment>-<component>-uploads

@@ -4,7 +4,7 @@ provider "datadog" {}
 
 # The smallest useful call: Google's metrics in Datadog, and an alert when they stop.
 # A consumer sources the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/datadog/platform?ref=datadog-platform-v0.1.0"
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/datadog/platform?ref=datadog-platform-v0.1.0" # x-release-please-version
 module "platform" {
   source = "../.."
 

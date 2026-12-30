@@ -7,7 +7,7 @@ with [`datadog/service`](../../datadog/service/README.md) give the same view in 
 
 ```hcl
 module "api_dashboard" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/grafana/service?ref=grafana-service-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/grafana/service?ref=grafana-service-v0.2.0" # x-release-please-version
 
   context     = local.context # tenant, environment, component, repo from the root
   name        = "api"

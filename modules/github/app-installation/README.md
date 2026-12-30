@@ -5,7 +5,7 @@ repository by default, or as one authoritative list on request. It follows [the 
 
 ```hcl
 module "release_app" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/app-installation?ref=github-app-installation-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/github/app-installation?ref=github-app-installation-v0.2.1" # x-release-please-version
 
   context         = local.context # validated; nothing is derived from it
   name            = "release-app" # identifies the call; not sent to GitHub

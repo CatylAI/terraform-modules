@@ -6,7 +6,7 @@ a browser key held to that page. It follows
 
 ```hcl
 module "web_app" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/firebase-web-app?ref=gcp-firebase-web-app-v0.1.0"
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/firebase-web-app?ref=gcp-firebase-web-app-v0.1.0" # x-release-please-version
 
   context            = local.context # tenant, environment, component, repo from the root
   name               = "site"
