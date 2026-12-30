@@ -50,3 +50,4 @@
 | [0036](0036-repository-dependabot-security-updates.md) | github/repository can manage Dependabot security updates; unmanaged by default | Accepted |
 | [0037](0037-dashboards-are-defined-once.md) | Dashboards are defined once and drawn for Cloud Monitoring and Grafana | Accepted |
 | [0038](0038-null-as-a-value-of-its-own.md) | Two inputs with a default keep accepting null, because null means something | Proposed |
+| [0039](0039-service-objectives-opt-in-or-explicit.md) | Whether a service without an objective must say so | Proposed |

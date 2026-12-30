@@ -308,6 +308,10 @@ which part each holds. The gate fails on a rule with none.
   each need it meets, and by name in the root README's table. Neither list names a module that is not
   released. An index row gives the module's source with its own tag and `vX.Y.Z` for the version, which
   no release leaves behind. **[gate]**
+- **MS-10.11** Every released module has one row in [adoption](../adoption.md): how many consumers use it,
+  how many moved onto it with a zero-diff plan, and what blocks 1.0.0. A count is a number with its date
+  and source, or `not recorded`, and never a consumer's name. **[gate]**: the rows and the form of the
+  counts. **[review]**: that a count is right.
 
 ## MS-11 Roots (consumers)
 

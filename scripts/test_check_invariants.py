@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Tests two checks of scripts/check_invariants.py on throwaway copies: the module index (MS-10.10) and
-the root template's agent guidance (MS-11.6). The other invariants are proven by breaking them in a
+"""Tests three checks of scripts/check_invariants.py on throwaway copies: the module index (MS-10.10),
+the adoption table (MS-10.11) and the root template's agent guidance (MS-11.6). The other invariants are proven by breaking them in a
 scratch copy of a module."""
 
 import json
@@ -105,6 +105,63 @@ class ModuleIndex(unittest.TestCase):
     def test_missing_index(self):
         (self.root / "docs/index.md").unlink()
         self.assert_fails("docs/index.md: missing")
+
+
+def adoption_row(module, consumers="not recorded", migrations="0 (2026-01-02, ADR-0001)", blocker="a reason"):
+    return f"| [`{module}`](../modules/{module}) | {consumers} | {migrations} | {blocker} |\n"
+
+
+class Adoption(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.root)
+        self.addCleanup(setattr, check_invariants, "ROOT", check_invariants.ROOT)
+        check_invariants.ROOT = self.root
+        (self.root / "docs").mkdir()
+        (self.root / ".release-please-manifest.json").write_text('{"modules/gcp/one": "0.1.0", "modules/gcp/two": "1.0.0"}')
+
+    def assert_fails(self, rows, *fragments):
+        if rows is not None:
+            head = "| Module | Consumers | Zero-diff migrations | What blocks 1.0.0 |\n|---|---|---|---|\n"
+            (self.root / "docs/adoption.md").write_text(head + "".join(rows), encoding="utf-8")
+        check_invariants.failures.clear()
+        check_invariants.check_adoption()
+        found = list(check_invariants.failures)
+        check_invariants.failures.clear()
+        self.assertEqual(len(found), len(fragments), found)
+        for line, fragment in zip(found, fragments):
+            self.assertIn("MS-10.11", line)
+            self.assertIn(fragment, line)
+
+    def test_a_row_for_each_released_module_passes(self):
+        self.assert_fails([adoption_row("gcp/one"), adoption_row("gcp/two", "at least 1 (2026-01-02, #3)")])
+
+    def test_missing_rows(self):
+        self.assert_fails([adoption_row("gcp/one")], "no row for gcp/two")
+        self.assert_fails([], "no row for gcp/one", "no row for gcp/two")
+
+    def test_missing_file(self):
+        self.assert_fails(None, "missing")
+
+    def test_bad_third_row(self):
+        for row, message in (
+            (adoption_row("gcp/gone"), "line 5 names gcp/gone, which is not a released module"),
+            (adoption_row("gcp/two"), "line 5 is a second row for gcp/two"),
+            ("| gcp/two | 1 | 1 | x |\n", "line 5 is not a row"),
+        ):
+            with self.subTest(message):
+                self.assert_fails([adoption_row("gcp/one"), adoption_row("gcp/two"), row], message)
+
+    def test_cells(self):
+        for cells, message in (
+            ({"consumers": "orders-service"}, "consumers must be"),
+            ({"consumers": "2"}, "consumers must be"),
+            ({"consumers": ""}, "consumers must be"),
+            ({"migrations": "1 (2026-01-02, orders-service)"}, "migrations must be"),
+            ({"blocker": ""}, "does not say what blocks 1.0.0"),
+        ):
+            with self.subTest(cells):
+                self.assert_fails([adoption_row("gcp/one", **cells), adoption_row("gcp/two")], message)
 
 
 class RootTemplate(unittest.TestCase):
