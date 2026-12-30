@@ -80,6 +80,7 @@ Git tags are the only published form. Registry mirrors were retired (ADR-0026).
 
 ## Guides
 
+- [Adoption by module](docs/adoption.md): how many consumers each module has, and what blocks its 1.0.0
 - [Objectives and error budgets](docs/guides/slo-and-error-budgets.md): choosing a target, the alerts
   that follow from it, and a policy template
 - [Runbook standard](docs/guides/runbook-standard.md): when an alert needs one, what it holds, and a
