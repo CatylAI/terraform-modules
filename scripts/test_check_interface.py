@@ -176,7 +176,7 @@ class Interface(unittest.TestCase):
         # The squash drops the branch's own commit, so its `!` never reaches main.
         self.check(1, **self.pull_request("feat(gcp-thing): drop note"))
         self.check(0, **self.pull_request("feat(gcp-thing)!: drop note"))
-        self.check(0, **self.pull_request("feat: drop note", "Why.\r\n\r\nBREAKING CHANGE: note is gone.\r\n"))
+        self.check(0, **self.pull_request("feat(gcp-thing): drop note", "Why.\r\n\r\nBREAKING CHANGE: note is gone.\r\n"))
 
     def test_pull_request_after_a_declared_break_on_main(self):
         self.edit('variable "note" { type = string } # one line', "")
@@ -184,6 +184,52 @@ class Interface(unittest.TestCase):
         self.git("switch", "-q", "-c", "topic")
         self.commit("chore(main): release gcp-thing 0.2.0")
         self.check(0, **self.pull_request("chore(main): release gcp-thing 0.2.0"))
+
+    def test_title_names_the_modules_it_changes(self):
+        for path in ("modules/gcp/other", "modules/_internal/shared"):
+            (self.root / path).mkdir(parents=True)
+            (self.root / path / "main.tf").write_text("")
+        self.commit("feat(gcp-other): add module")
+        self.git("switch", "-q", "-c", "topic")
+
+        def titles(want, *cases):
+            for title, line in cases:
+                with self.subTest(title):
+                    self.check(want, line, **self.pull_request(title))
+
+        titles(0, ("docs: no module changed", "title: ok"), ("feat(root-gcp): no module changed", "title: ok"))
+        titles(1, ("Update the README", "not a Conventional Commit"), ("fix(gcp-thing): nothing", "names gcp-thing, which this does not change"))
+
+        (self.root / "modules/_internal/shared/main.tf").write_text("# changed\n")
+        (self.root / "modules/gcp/other/.context-digest").write_text("new\n")
+        self.commit("wip")
+        titles(0, ("fix(shared): a", "title: ok"), ("fix(gcp-other): a", "title: ok"))
+        titles(1, ("fix: a", "scope names no module"), ("fix(scripts): a", "scope names no module"))
+
+        (self.module / "main.tf").write_text("# changed\n")
+        self.commit("wip")
+        titles(0, ("fix(gcp-thing): a", "title: ok"), ("fix(gcp-thing, gcp-other)!: a", "title: ok"), ("ci: a", "title: ok"))
+        titles(
+            1,
+            ("fix(gcp-other): a", "does not name gcp-thing"),
+            ("fix(thing): a", "does not name gcp-thing"),
+            ("fix: a", "does not name gcp-thing"),
+            ("refactor!: a", "does not name gcp-thing"),
+        )
+
+    def test_title_ignores_what_main_changed_since_the_event(self):
+        event = self.pull_request("docs(x)!: a")
+        self.git("switch", "-q", "-c", "topic")
+        (self.root / "notes.md").write_text("a")
+        self.commit("wip")
+        self.git("switch", "-q", "main")
+        (self.module / "main.tf").write_text("# changed\n")
+        self.commit("fix(gcp-thing): a")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "topic")
+        self.check(0, "title: ok", **event)
+
+    def test_title_is_reported_as_unchecked_outside_a_pull_request(self):
+        self.check(0, "title: not checked, because this is not a pull request")
 
     def test_unreleased_module_passes(self):
         self.git("tag", "-d", "gcp-thing-v0.1.0")

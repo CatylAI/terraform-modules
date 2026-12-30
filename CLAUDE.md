@@ -24,7 +24,7 @@ It runs, in order:
 - invariants (`scripts/check_invariants.py`), and its tests: the module index, adoption and
   root template in `scripts/test_check_invariants.py`, the rules on each module in `scripts/test_module_rules.py`
 - interface: each module's inputs and outputs against its last release tag
-  (`scripts/check_interface.py`), and that script's tests
+  (`scripts/check_interface.py`), the scope of a pull request's title, and that script's tests
 - releases: the release-please manifest and the pins in READMEs and examples against the release tags
   (`scripts/check_releases.py`), and that script's tests
 - tf.sh tests
@@ -39,10 +39,13 @@ It runs, in order:
 
 A missing tool fails the gate.
 
-## Process rules (each enforced by the gate unless marked review)
+## Process rules
+
+The gate enforces what is not marked (review).
 
 1. **The standard rule.** Every module follows MS-1 to MS-15. A deviation is an ADR in the same
-   change, naming who signed it off.
+   change, naming who signed it off. The gate holds each rule the standard marks **[gate]** or
+   **[test]**, and that every ADR has a `Decided by:` line. That a deviation has an ADR: (review)
 2. **The context rule.** A change under `modules/_internal/` refreshes every `.context-digest` in
    the same change, so every dependent module is released (ADR-0012).
 3. **The contract rule.** `contracts/` is canonical JSON. The environment list there, the default
@@ -53,11 +56,13 @@ A missing tool fails the gate.
    repository (MS-15.1). Examples use `acme` and `example.com`.
 5. **The test rule.** Every validation has an `expect_failures` run. Every default has an
    assertion. Prove a new negative test by breaking the rule in a scratch copy, and watch the
-   test fail. A failing `run` skips the runs after it, so fix the first failure first.
-6. **The release rule.** Conventional Commits scoped to the module id (`gcp-gcs-bucket`). Every
+   test fail. A failing `run` skips the runs after it, so fix the first failure first. The gate runs
+   the tests; that they are there and were proven: (review)
+6. **The release rule.** Conventional Commits scoped to the module id (`gcp-gcs-bucket`); the gate
+   checks the pull request title, which becomes the commit on `main` (MS-10.5). Every
    module has a `release-please-config.json` package. Never hand-edit `CHANGELOG.md` or the
-   manifest, except to repair a manifest version the gate reports as behind its tag. Merge release
-   pull requests one at a time, each after the last one's release run has finished (this sentence: review).
+   manifest, except to repair a manifest version the gate reports as behind its tag (review). Merge
+   release pull requests one at a time, each after the last one's release run has finished (review).
 7. **The interface rule.** A breaking change to a module's inputs or outputs carries `!` in the pull
    request title, which becomes the commit on `main` (MS-10.6). Rename and remove by
    `docs/guides/renaming-and-removal.md`.

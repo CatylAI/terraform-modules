@@ -11,7 +11,7 @@ Changed defaults and validations are printed for the reviewer and never fail.
 A break is declared the way release-please reads it: `!` before the colon of a Conventional Commit
 subject, or a `BREAKING CHANGE:` line in the body, on a commit since the last release that touches the
 module. Pull requests are squashed with their title and body as the message, so on a pull request
-those are read instead of the branch's own commits.
+those are read instead of the branch's own commits. The title's scope is checked too (MS-10.5).
 
 The last release is the newest tag that is an ancestor of HEAD. The check needs full history and tags,
 and fails rather than passes when they are missing. Standard library only. It has its own HCL reader
@@ -30,9 +30,13 @@ from pathlib import Path
 # check_invariants scans the whole repository, so leave it no compiled files to read.
 sys.dont_write_bytecode = True
 
-from check_invariants import ROOT, module_id, public_modules, tf_files
+from check_invariants import ROOT, internal_modules, module_id, public_modules, tf_files
 
 DECLARED = re.compile(r"\A\w+(\([^)\n]*\))?!:|^BREAKING[ -]CHANGE: ", re.MULTILINE)
+
+SUBJECT = re.compile(r"(?P<type>[a-z]+)(?:\((?P<scope>[^()\n]+)\))?(?P<breaking>!)?: \S")
+# The types release-please puts in a changelog, which is what makes it cut a release.
+RELEASING = ("feat", "fix", "perf", "revert", "deps")
 
 # --- HCL: enough to read variable and output blocks ------------------------------------------------
 
@@ -302,6 +306,27 @@ def declared(tag: str, path: str, pr: dict | None) -> bool:
     return any(DECLARED.search(m.strip()) for m in messages)
 
 
+def title_problems(title: str, changed: list[str]) -> list[str]:
+    """MS-10.5: the scope of a releasing title names the modules whose files changed, and no other."""
+    m = SUBJECT.match(title)
+    if not m:
+        return ["not a Conventional Commit: <type>(<scope>): <what changed>"]
+    if m["type"] not in RELEASING and not m["breaking"]:
+        return []
+    scope = {s.strip() for s in (m["scope"] or "").split(",")}
+    touched, refreshed = set(), set()
+    for module in public_modules():
+        prefix = f"{module.relative_to(ROOT).as_posix()}/"
+        files = {f.removeprefix(prefix) for f in changed if f.startswith(prefix)}
+        if files:
+            (refreshed if files == {".context-digest"} else touched).add(module_id(module))
+    problems = [f"scope does not name {name}, which this changes" for name in sorted(touched - scope)]
+    if refreshed and not touched and not scope & (refreshed | {d.name for d in internal_modules()}):
+        problems.append("scope names no module; use the one changed under modules/_internal")
+    others = {module_id(d) for d in public_modules()} - touched - refreshed
+    return problems + [f"scope names {name}, which this does not change" for name in sorted(scope & others)]
+
+
 def main() -> int:
     if git("rev-parse", "--is-shallow-repository").strip() != "false":
         print("interface: this clone is shallow, so the last releases are unknown; run git fetch --unshallow --tags")
@@ -309,6 +334,21 @@ def main() -> int:
     tags = git("tag", "--merged", "HEAD").splitlines()
     pr = pull_request()
     failed = compared = 0
+    if pr:
+        # CI checks out the merge of the pull request into main, so its first parent is what main holds
+        # now. The event's base can be older, and would count other people's changes as this one's.
+        merged = len(git("log", "-1", "--format=%P").split()) == 2
+        base = "HEAD^1" if merged else f"{pr['base']['sha']}..."
+        changed = git("diff", "--name-only", "--no-renames", *([base, "HEAD"] if merged else [base])).splitlines()
+        problems = title_problems(pr["title"], changed)
+        for problem in problems:
+            print(f"FAIL  title (MS-10.5): {problem}")
+        if problems:
+            print("After editing the title, push again: a re-run still sees the old one.")
+            return 1
+        print("title: ok")
+    else:
+        print("title: not checked, because this is not a pull request; CI checks it there")
     for module in public_modules():
         path = module.relative_to(ROOT).as_posix()
         tag = last_release(module_id(module), tags)
