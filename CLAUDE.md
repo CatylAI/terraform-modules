@@ -28,6 +28,8 @@ It runs, in order:
 - releases: the release-please manifest and the pins in READMEs and examples against the release tags
   (`scripts/check_releases.py`), and that script's tests
 - tf.sh tests
+- the tests of the root audit (`scripts/audit_root.py`), which is a report for consumers and not
+  itself a gate step
 - per-module `validate` and `terraform test` (mock providers)
 - examples `validate`
 - template `validate` against this checkout's modules

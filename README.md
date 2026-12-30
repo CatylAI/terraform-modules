@@ -84,6 +84,8 @@ Git tags are the only published form. Registry mirrors were retired (ADR-0026).
   that follow from it, and a policy template
 - [Runbook standard](docs/guides/runbook-standard.md): when an alert needs one, what it holds, and a
   template
+- [Auditing a root](docs/guides/auditing-a-root.md): `scripts/audit_root.py` lists the resources in an
+  existing root that a module covers, and the module calls that are unpinned or behind
 - [Renaming and removing](docs/guides/renaming-and-removal.md): anything another repository reads, and
   how to pin a value safely
 
