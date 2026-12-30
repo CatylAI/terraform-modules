@@ -91,7 +91,7 @@ variable "access" {
 
   validation {
     condition     = alltrue([for b in values(var.access) : !contains(["roles/owner", "roles/editor", "roles/viewer"], b.role)])
-    error_message = "access must not grant basic roles (roles/owner, roles/editor, roles/viewer) (module-standard MS-6.3)."
+    error_message = "access must not grant basic roles (roles/owner, roles/editor, roles/viewer) (module-standard MS-6.3). Use the narrowest role this input accepts, which it grants on this secret only: roles/secretmanager.secretAccessor to read the value."
   }
 
   validation {
