@@ -5,7 +5,7 @@ it. It never creates a key. It follows [the module standard](../../../docs/spec/
 
 ```hcl
 module "orders_api_sa" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/service-account?ref=gcp-service-account-v0.3.1" # x-release-please-version
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/service-account?ref=gcp-service-account-v0.3.2" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "api"         # account id: <tenant>-<environment>-<component>-api
