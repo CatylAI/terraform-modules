@@ -279,6 +279,18 @@ run "rejects_soft_delete_out_of_range" {
   expect_failures = [var.soft_delete]
 }
 
+run "rejects_negative_noncurrent_retention" {
+  command = plan
+  variables { versioning = { noncurrent_retention_days = -1 } }
+  expect_failures = [var.versioning]
+}
+
+run "rejects_multipart_cleanup_under_a_day" {
+  command = plan
+  variables { multipart_upload_cleanup = { age_days = 0 } }
+  expect_failures = [var.multipart_upload_cleanup]
+}
+
 run "rejects_short_kms_key_name" {
   command = plan
   variables { encryption = { kms_key_name = "gcs-key" } }

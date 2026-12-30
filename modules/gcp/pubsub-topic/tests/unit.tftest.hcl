@@ -484,6 +484,12 @@ run "rejects_inverted_backoff" {
   expect_failures = [var.subscriptions]
 }
 
+run "rejects_dead_letter_topic_retention_over_31_days" {
+  command = plan
+  variables { dead_letter = { topic_retention_days = 40 } }
+  expect_failures = [var.dead_letter]
+}
+
 run "rejects_dead_letter_retention_over_31_days" {
   command = plan
   variables { dead_letter = { retention_days = 40 } }
