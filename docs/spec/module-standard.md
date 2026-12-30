@@ -324,6 +324,13 @@ These rules govern root modules in consumer repos. `templates/root-gcp/` impleme
   and written by the stack's own service account, which an IAM condition limits to that prefix.
 - **MS-11.5** Roots set the provider's `default_labels` from the same context, so resources
   written inline in a root are labeled too.
+- **MS-11.6** The template carries `CLAUDE.md`, the rules for a coding agent working in a root: look
+  the need up in [the index](../index.md) before writing a `resource` block, call the module pinned to
+  its own tag, ask for a module when none fits, run Terraform through `tf.sh`, and adopt with a plan
+  that changes nothing. Each of its rules names what enforces it. A root keeps the file. **[gate]**:
+  the template holds every file a root is copied with, and the guidance names the index, the source
+  form, the script and where a request is filed (`scripts/check_invariants.py`). That a root kept
+  the file is held in review.
 
 ## MS-12 Twelve-factor mapping
 

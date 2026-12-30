@@ -75,6 +75,8 @@ Git tags are the only published form. Registry mirrors were retired (ADR-0026).
 - one root per component
 - `envs/common.tfvars` plus `envs/<env>.tfvars` and `envs/<env>.gcs.tfbackend` per environment
 - `scripts/tf.sh <env> plan|apply`, which refuses the configurations that quietly do damage
+- `CLAUDE.md`, the rules a coding agent follows in the root: the module index first, a pinned
+  module instead of a raw resource, and a request here when no module fits
 
 ## Guides
 
