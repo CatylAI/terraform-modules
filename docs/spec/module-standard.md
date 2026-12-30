@@ -289,6 +289,10 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   module's current release and ends with `# x-release-please-version`. The file is in `extra-files` in
   `release-please-config.json`, so the release pull request moves the pin. A new module's snippets name
   `v0.1.0`. **[gate]** (`scripts/check_releases.py`)
+- **MS-10.10** Every released module is listed twice: by need in [the index](../index.md), one row for
+  each need it meets, and by name in the root README's table. Neither list names a module that is not
+  released. An index row gives the module's source with its own tag and `vX.Y.Z` for the version, which
+  no release leaves behind. **[gate]**
 
 ## MS-11 Roots (consumers)
 
