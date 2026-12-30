@@ -343,6 +343,30 @@ def check_nullable() -> None:
         fail("MS-2.8", key, f"variable {name} no longer needs its entry in NULL_IS_A_VALUE; remove it")
 
 
+def check_validation_tests() -> None:
+    """MS-2.7: an input has at least as many runs that expect it to be refused as it has validations. That
+    each run breaks a different validation is for the reviewer: HCL does not say which one failed."""
+    from check_interface import parse_body, tokenize  # as in check_nullable
+
+    total = 0
+    for module in internal_modules() + public_modules():
+        try:
+            tests = [parse_body(tokenize(f.read_text(encoding="utf-8")))[1] for f in sorted((module / "tests").glob("*.tftest.hcl"))]
+            code = [parse_body(tokenize(f.read_text(encoding="utf-8")))[1] for f in tf_files(module)]
+        except (ValueError, IndexError) as e:
+            fail("MS-2.7", module, f"cannot read its inputs or tests: {e}")
+            continue
+        refused = [" ".join(attrs.get("expect_failures", [])) for blocks_ in tests for kind, _, attrs, _ in blocks_ if kind == "run"]
+        for kind, labels, _, nested in (b for blocks_ in code for b in blocks_):
+            validations = sum(b[0] == "validation" for b in nested) if kind == "variable" else 0
+            runs = sum(bool(re.search(rf"\bvar \. {re.escape(labels[0])}(?![\w-])", r)) for r in refused) if validations else 0
+            total += validations
+            if runs < validations:
+                fail("MS-2.7", module, f"variable {labels[0]} has {validations} validation(s) and {runs} run(s) that expect it to fail")
+    if not total:
+        fail("MS-2.7", "modules", "no validation found, so nothing was checked")
+
+
 def check_versions() -> None:
     """MS-7.1: floors with a major cap. The standard's own list says which floor each name takes."""
     spec = ROOT / "docs/spec/module-standard.md"
@@ -680,6 +704,7 @@ def main() -> int:
         check_structure(module, public=True)
         check_module_code(module, public=True)
     check_nullable()
+    check_validation_tests()
     check_versions()
     check_lock_files()
     check_rule_marks()

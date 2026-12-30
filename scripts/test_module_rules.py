@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Tests the checks of scripts/check_invariants.py that hold each module to the standard's written rules
-(MS-1.2, MS-2.8, MS-7.1, MS-7.3, MS-13, MS-14.5), the mark on each rule, and the sign-off on each ADR. Each test breaks one rule in a
+(MS-1.2, MS-2.7, MS-2.8, MS-7.1, MS-7.3, MS-13, MS-14.5), the mark on each rule, and the sign-off on each ADR. Each test breaks one rule in a
 scratch copy of two real modules."""
 
 import shutil
@@ -45,7 +45,7 @@ class ModuleRules(unittest.TestCase):
             self.assertIn(fragment, line)
 
     def test_the_modules_as_they_are_pass(self):
-        for check in ("module_paths", "nullable", "versions", "rule_marks", "readme_sections", "adr_index"):
+        for check in ("module_paths", "validation_tests", "nullable", "versions", "rule_marks", "readme_sections", "adr_index"):
             with self.subTest(check):
                 self.assert_fails(getattr(check_invariants, f"check_{check}"))
 
@@ -77,6 +77,28 @@ class ModuleRules(unittest.TestCase):
     def test_no_modules_at_all(self):
         shutil.rmtree(self.root / "modules/gcp")
         self.assert_fails(check_invariants.check_module_paths, "no public module found")
+
+    # MS-2.7
+
+    def test_validation_with_no_run_that_expects_it(self):
+        self.edit(f"{SECRET}/tests/unit.tftest.hcl", "expect_failures = [var.version_destroy_ttl]", "")
+        self.assert_fails(
+            check_invariants.check_validation_tests, "version_destroy_ttl has 1 validation(s) and 0 run(s) that expect it to fail"
+        )
+
+    def test_second_validation_with_no_run_of_its_own(self):
+        extra = '  default     = "86400s"\n\n  validation {\n    condition     = true\n    error_message = "x"\n  }\n'
+        self.edit(f"{SECRET}/variables.tf", '  default     = "86400s"\n', extra)
+        self.assert_fails(check_invariants.check_validation_tests, "version_destroy_ttl has 2 validation(s) and 1 run(s)")
+
+    def test_unreadable_test_file(self):
+        self.edit(f"{SECRET}/tests/unit.tftest.hcl", "expect_failures = [var.version_destroy_ttl]", 'expect_failures = "')
+        self.assert_fails(check_invariants.check_validation_tests, "cannot read its inputs or tests")
+
+    def test_no_validation_anywhere(self):
+        shutil.rmtree(self.root / "modules")
+        (self.root / "modules/_internal").mkdir(parents=True)
+        self.assert_fails(check_invariants.check_validation_tests, "no validation found")
 
     # MS-2.8
 

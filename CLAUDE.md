@@ -57,7 +57,7 @@ The gate enforces what is not marked (review).
 5. **The test rule.** Every validation has an `expect_failures` run. Every default has an
    assertion. Prove a new negative test by breaking the rule in a scratch copy, and watch the
    test fail. A failing `run` skips the runs after it, so fix the first failure first. The gate runs
-   the tests; that they are there and were proven: (review)
+   the tests and counts the runs for each validation; the rest: (review)
 6. **The release rule.** Conventional Commits scoped to the module id (`gcp-gcs-bucket`); the gate
    checks the pull request title, which becomes the commit on `main` (MS-10.5). Every
    module has a `release-please-config.json` package. Never hand-edit `CHANGELOG.md` or the

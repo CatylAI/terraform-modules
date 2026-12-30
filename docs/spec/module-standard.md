@@ -105,7 +105,8 @@ which part each holds. The gate fails on a rule with none.
 - **MS-2.7** Use a `validation` block for any constraint you would otherwise write in a comment:
   enums, formats, ranges, and rules across attributes. The error message names the input and
   the rule, never the offending value if it could be sensitive (the same rule as lib-platform
-  B.2). **[test]**: every validation has an `expect_failures` run.
+  B.2). **[test]**: every validation has an `expect_failures` run. **[gate]**: an input has at least as
+  many of those runs as validations.
 - **MS-2.8** `nullable = false` is set on every variable with a non-null default, so a caller
   passing `null` gets the default rather than a crash. The exceptions are the inputs where null is a
   value of its own, listed with their ADR in `scripts/check_invariants.py` (ADR-0038). **[gate]**
