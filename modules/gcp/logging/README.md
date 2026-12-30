@@ -6,7 +6,7 @@ need a bucket of their own, and which become metrics to alert on. It follows
 
 ```hcl
 module "logging" {
-  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/logging?ref=gcp-logging-v0.1.0" # x-release-please-version
+  source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/logging?ref=gcp-logging-v0.1.1" # x-release-please-version
 
   context    = local.context # tenant, environment, component, repo from the root
   name       = "logs"
