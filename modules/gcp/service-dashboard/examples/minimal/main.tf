@@ -1,5 +1,5 @@
 # A consumer sources the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/service-dashboard?ref=gcp-service-dashboard-v0.1.1" # x-release-please-version
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/service-dashboard?ref=gcp-service-dashboard-v0.1.2" # x-release-please-version
 module "api_dashboard" {
   source = "../.."
 
