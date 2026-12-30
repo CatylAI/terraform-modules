@@ -18,6 +18,10 @@ tfvars. Every module follows one standard,
 
 ## Modules
 
+Looking for a module by what you need ("a private Postgres database", "a deploy identity for CI")?
+Use [the index by need](docs/index.md). The table below is the same catalogue by name. The gate
+holds both to the release manifest, so neither can miss a released module.
+
 | Module | Purpose | Tag prefix |
 |---|---|---|
 | [`datadog/platform`](modules/datadog/platform) | What a whole Datadog organization shares: keyless Google metrics, log indexes, pipelines and metrics, a sensitive-data scanner, and monitoring of the monitoring | `datadog-platform-v` |

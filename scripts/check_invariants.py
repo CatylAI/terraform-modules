@@ -401,6 +401,42 @@ def check_release_config() -> None:
             fail("MS-10.1", "release-please-config.json", f"{key} is not a releasable module")
 
 
+def check_module_index() -> None:
+    """MS-10.10: the two lists a reader finds modules in, docs/index.md by need and the README's table by
+    name, hold exactly the released modules. A row names a module by its link, and in the index also by
+    its source line, whose tag is the module's own."""
+    manifest = json.loads((ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))
+    released = {key.removeprefix("modules/") for key in manifest}
+    source = re.compile(rf"`git::https://{re.escape(OWN_SOURCE)}\.git//modules/([\w-]+/[\w-]+)\?ref=([^`\s]+)`")
+    for name, link in (("docs/index.md", r"\.\./modules/"), ("README.md", "modules/")):
+        path = ROOT / name
+        if not path.exists():
+            fail("MS-10.10", name, "missing")
+            continue
+        listed = set()
+        for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            row = re.match(rf"\| .*\[`([\w-]+/[\w-]+)`\]\({link}([\w-]+/[\w-]+)/?\) \|", line)
+            if not row:
+                # A line that names a module without being a row would otherwise go unchecked.
+                if (name == "docs/index.md" and "/modules/" in line) or line.startswith("| ["):
+                    fail("MS-10.10", name, f"line {n} is not a row of the form | need | [`<provider>/<name>`](link) | ... |")
+                continue
+            module = row.group(2)
+            listed.add(module)
+            if module not in released:
+                fail("MS-10.10", name, f"line {n} names {module}, which is not a released module")
+            if row.group(1) != module:
+                fail("MS-10.10", name, f"line {n} shows {row.group(1)} and links to {module}")
+            if name != "docs/index.md":
+                continue
+            pin = source.search(line)
+            want = f"{module.replace('/', '-')}-vX.Y.Z"
+            if not pin or pin.groups() != (module, want):
+                fail("MS-10.10", name, f"line {n} must give the source of {module} with ?ref={want}")
+        for module in sorted(released - listed):
+            fail("MS-10.10", name, f"no row for {module}; every released module is listed")
+
+
 def check_trivyignore() -> None:
     """MS-9.4: every suppression is path-scoped and carries a statement. Parsed without a YAML
     library: each `- id:` entry must be followed, before the next entry, by `paths:` and
@@ -448,6 +484,7 @@ def main() -> int:
     check_prevent_destroy()
     check_twin_resources()
     check_release_config()
+    check_module_index()
     check_trivyignore()
     check_adr_index()
 
@@ -455,7 +492,7 @@ def main() -> int:
         print("\n".join(failures))
         print(f"\ninvariants: {len(failures)} failed")
         return 1
-    print(f"invariants: ok ({len(public_modules())} public module(s), contracts, release config, ADR index)")
+    print(f"invariants: ok ({len(public_modules())} public module(s), contracts, release config, module index, ADR index)")
     return 0
 
 
