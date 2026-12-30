@@ -32,7 +32,7 @@ expect_exit() { # <description> <expected-exit> <root> <args...>
   local log="$root/stub.log" got=0
   : >"$log"
   (cd "$root" && PATH="$stub_bin:$PATH" TF_STUB_LOG="$log" CI="${CI_OVERRIDE:-}" \
-    TF_BACKEND_IMPERSONATE_SA="${SA_OVERRIDE:-}" scripts/tf.sh "$@") >/dev/null 2>&1 || got=$?
+    TF_BACKEND_IMPERSONATE_SA="${SA_OVERRIDE:-}" scripts/tf.sh "$@") >/dev/null 2>"$root/stderr.log" || got=$?
   if [[ "$got" == "$want" ]]; then
     echo "ok    $desc"
   else
@@ -50,6 +50,26 @@ expect_log() { # <description> <root> <pattern>
     sed 's/^/        /' "$root/stub.log"
     failures=$((failures + 1))
   fi
+}
+
+expect_stderr() { # <description> <root> <fixed string>
+  local desc="$1" root="$2" text="$3"
+  if grep -qF -- "$text" "$root/stderr.log"; then
+    echo "ok    $desc"
+  else
+    echo "FAIL  $desc: stderr does not contain '$text':"
+    sed 's/^/        /' "$root/stderr.log"
+    failures=$((failures + 1))
+  fi
+}
+
+# A root whose only module call has the given source (MS-10.2).
+modules_repo="git::https://github.com/CatylAI/terraform-modules.git"
+root_with_source() { # <source>
+  local dir
+  dir="$(fresh_root)"
+  printf 'module "uploads" {\n  source = "%s"\n}\n' "$1" >"$dir/main.tf"
+  echo "$dir"
 }
 
 r="$(fresh_root)"
@@ -96,6 +116,73 @@ expect_log "plan uses the caller -out only" "$r" '^plan -input=false -var-file=e
 r="$(fresh_root)"
 SA_OVERRIDE="terraform-orders@acme-tf-seed.iam.gserviceaccount.com" expect_exit "init with a CI service account" 0 "$r" uat init
 expect_log "init overrides the backend SA when TF_BACKEND_IMPERSONATE_SA is set" "$r" '^init -reconfigure -input=false -backend-config=envs/uat\.gcs\.tfbackend -backend-config=impersonate_service_account=terraform-orders@acme-tf-seed\.iam\.gserviceaccount\.com$'
+
+pinned="$modules_repo//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-vX.Y.Z"
+r="$(root_with_source "$modules_repo//modules/gcp/gcs-bucket")"
+expect_exit "refuses a module source with no ref" 78 "$r" uat plan
+expect_stderr "names the file, the line and the module" "$r" 'main.tf:2: module "uploads"'
+expect_stderr "names the pinned form to use" "$r" "source = \"$pinned\""
+[[ -s "$r/stub.log" ]] && {
+  echo "FAIL  an unpinned source is refused before Terraform runs"
+  failures=$((failures + 1))
+}
+
+r="$(root_with_source "$modules_repo//modules/gcp/gcs-bucket?ref=main")"
+expect_exit "refuses ref=main" 78 "$r" uat plan
+expect_stderr "ref=main names the pinned form to use" "$r" "source = \"$pinned\""
+touch "$r/uat.tfplan"
+CI_OVERRIDE="true" expect_exit "refuses ref=main on apply too" 78 "$r" uat apply
+expect_exit "init is not held to the pin, so a root can be repaired" 0 "$r" uat init
+
+r="$(root_with_source "$modules_repo//modules/gcp/gcs-bucket?ref=3d3c42e5aac5ba805825da76410c181273ba90b1")"
+expect_exit "refuses a commit SHA" 78 "$r" uat plan
+
+r="$(root_with_source "$modules_repo//modules/gcp/gcs-bucket?ref=gcp-secret-v0.1.1")"
+expect_exit "refuses another module's tag" 78 "$r" uat plan
+expect_stderr "another module's tag names this module's tag" "$r" "source = \"$pinned\""
+
+for ref in gcp-gcs-bucket-v1 gcp-gcs-bucket-v1.2.3-rc1 gcp-gcs-bucket-vmain v1.2.3; do
+  r="$(root_with_source "$modules_repo//modules/gcp/gcs-bucket?ref=$ref")"
+  expect_exit "refuses ref=$ref, which is not a release tag" 78 "$r" uat plan
+done
+
+r="$(root_with_source "$modules_repo?ref=gcp-gcs-bucket-v0.3.1")"
+expect_exit "refuses the repository root as a module" 78 "$r" uat plan
+expect_stderr "the repository root names the general form" "$r" '//modules/<provider>/<name>?ref=<provider>-<name>-vX.Y.Z'
+
+r="$(root_with_source "$modules_repo//modules/_internal/context?ref=gcp-gcs-bucket-v0.3.1")"
+expect_exit "refuses an internal module, which has no release" 78 "$r" uat plan
+
+r="$(root_with_source "git@github.com:catylai/terraform-modules.git//modules/gcp/gcs-bucket?ref=main")"
+expect_exit "refuses ref=main over ssh, whatever the case of the owner" 78 "$r" uat plan
+
+r="$(fresh_root)"
+mkdir -p "$r/modules/storage"
+printf 'module "bucket" {\n  source = "%s"\n}\n' "$modules_repo//modules/gcp/gcs-bucket?ref=main" >"$r/modules/storage/main.tf"
+expect_exit "refuses an unpinned source in a local module of the root" 78 "$r" uat plan
+expect_stderr "names the nested file" "$r" 'modules/storage/main.tf:2: module "bucket"'
+
+r="$(root_with_source "$modules_repo//modules/gcp/gcs-bucket?ref=gcp-gcs-bucket-v0.3.1")"
+expect_exit "accepts the module's own release tag" 0 "$r" uat plan
+r="$(root_with_source "$modules_repo//modules/gcp/gcs-bucket?depth=1&ref=gcp-gcs-bucket-v10.20.30")"
+expect_exit "accepts the tag beside another query parameter" 0 "$r" uat plan
+r="$(root_with_source "git@github.com:CatylAI/terraform-modules.git//modules/github/repository-environment?ref=github-repository-environment-v0.2.1")"
+expect_exit "accepts the module's own release tag over ssh" 0 "$r" uat plan
+
+# Sources this rule does not cover: relative paths, registries and other repositories.
+for src in ./modules/storage ../../modules/gcp/gcs-bucket hashicorp/consul/aws \
+  "git::https://example.com/acme/terraform-modules.git//modules/gcp/gcs-bucket?ref=main" \
+  "git::https://github.com/acme/terraform-modules.git//modules/gcp/gcs-bucket" \
+  "git::https://github.com/CatylAI/terraform-modules-extra.git//modules/gcp/gcs-bucket?ref=main"; do
+  r="$(root_with_source "$src")"
+  expect_exit "leaves the source $src alone" 0 "$r" uat plan
+done
+
+r="$(root_with_source ../../modules/gcp/gcs-bucket)"
+mkdir -p "$r/.terraform/modules/uploads"
+printf '# source = "%s"\n' "$modules_repo//modules/gcp/gcs-bucket?ref=main" >>"$r/main.tf"
+printf 'module "x" {\n  source = "%s"\n}\n' "$modules_repo//modules/gcp/gcs-bucket?ref=main" >"$r/.terraform/modules/uploads/main.tf"
+expect_exit "ignores a commented-out source and Terraform's own module cache" 0 "$r" uat plan
 
 r="$(fresh_root)"
 printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"$TF_STUB_LOG"\n[[ "$1" == plan ]] && exit 2\nexit 0\n' >"$stub_bin/terraform"
