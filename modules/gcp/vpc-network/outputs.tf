@@ -18,6 +18,11 @@ output "subnet_ids" {
   value       = { for key, s in google_compute_subnetwork.this : key => s.id }
 }
 
+output "subnet_names" {
+  description = "Subnet names, keyed like var.subnets. Empty when the module is disabled."
+  value       = { for key, s in google_compute_subnetwork.this : key => s.name }
+}
+
 output "subnet_self_links" {
   description = "Subnet self links, keyed like var.subnets. Empty when the module is disabled."
   value       = { for key, s in google_compute_subnetwork.this : key => s.self_link }

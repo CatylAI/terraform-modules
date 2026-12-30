@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.0](https://github.com/CatylAI/terraform-modules/compare/gcp-artifact-registry-repo-v0.3.0...gcp-artifact-registry-repo-v0.4.0) (2026-12-27)
+
+
+### Features
+
+* **gcp-artifact-registry-repo:** state a live repository's cleanup and scanning exactly ([#115](https://github.com/CatylAI/terraform-modules/issues/115)) ([045773c](https://github.com/CatylAI/terraform-modules/commit/045773ca8bb74cb4ef7311d007e12e27b9ad6742))
+
+
+### Bug Fixes
+
+* **context:** accept Datadog and Grafana modules, and add their shared core ([#83](https://github.com/CatylAI/terraform-modules/issues/83)) ([84c9877](https://github.com/CatylAI/terraform-modules/commit/84c9877c41ec3099d063b366334c64d86c3ba196))
+
+## [0.3.0](https://github.com/CatylAI/terraform-modules/compare/gcp-artifact-registry-repo-v0.2.0...gcp-artifact-registry-repo-v0.3.0) (2026-12-25)
+
+
+### Features
+
+* **gcp-artifact-registry-repo:** add pull-through cache mode ([#70](https://github.com/CatylAI/terraform-modules/issues/70)) ([52ce86b](https://github.com/CatylAI/terraform-modules/commit/52ce86b124ceef10c20bbc8bc6403644378a6271))
+
 ## [0.2.0](https://github.com/CatylAI/terraform-modules/compare/gcp-artifact-registry-repo-v0.1.0...gcp-artifact-registry-repo-v0.2.0) (2026-12-09)
 
 

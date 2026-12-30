@@ -140,8 +140,21 @@ run "secure_defaults" {
   }
 }
 
+run "two_factor_check_is_off_by_default" {
+  command = apply
+
+  assert {
+    condition     = length(data.github_organization.this) == 0
+    error_message = "the two-factor read needs an owner's token, so it must be opt-in."
+  }
+}
+
 run "warns_when_two_factor_is_not_required" {
   command = apply
+
+  variables {
+    two_factor_check = { enabled = true }
+  }
 
   override_data {
     target = data.github_organization.this

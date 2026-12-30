@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULES = ROOT / "modules"
 INTERNAL = MODULES / "_internal"
 CONTEXT_MODULE = INTERNAL / "context"
-PROVIDERS = ("gcp", "github", "gws", "aws")
+PROVIDERS = ("gcp", "github", "gws", "aws", "datadog", "grafana")
 REQUIRED_FILES = ("versions.tf", "variables.tf", "outputs.tf", "README.md")
 REQUIRED_PUBLIC = ("examples/minimal", "examples/complete", ".context-digest")
 LEADING_INPUTS = ("context", "name", "enabled")
@@ -153,18 +153,28 @@ def module_id(module: Path) -> str:
 # --- digests (MS-10.4, ADR-0012) -----------------------------------------------------------------
 
 
-def context_digest() -> str:
+def internal_modules() -> list[Path]:
+    return sorted(d for d in INTERNAL.iterdir() if d.is_dir() and tf_files(d))
+
+
+def internal_digest(module: Path) -> str:
+    """Hashes every _internal module the module sources, so a change to one of them releases exactly
+    its callers. context is hashed first under its bare file names, the rest under their own."""
+    source = "".join(read(f) for f in tf_files(module))
+    called = [d for d in internal_modules() if f'"../../_internal/{d.name}"' in source]
+    called.sort(key=lambda d: (d != CONTEXT_MODULE, d.name))
     h = hashlib.sha256()
-    for f in tf_files(CONTEXT_MODULE):
-        h.update(f.relative_to(CONTEXT_MODULE).as_posix().encode() + b"\0")
-        h.update(f.read_bytes() + b"\0")
+    for d in called:
+        base = d if d == CONTEXT_MODULE else INTERNAL
+        for f in tf_files(d):
+            h.update(f.relative_to(base).as_posix().encode() + b"\0")
+            h.update(f.read_bytes() + b"\0")
     return h.hexdigest()
 
 
 def write_digests() -> None:
-    digest = context_digest() + "\n"
     for module in public_modules():
-        (module / ".context-digest").write_text(digest, encoding="utf-8")
+        (module / ".context-digest").write_text(internal_digest(module) + "\n", encoding="utf-8")
         print(f"wrote {(module / '.context-digest').relative_to(ROOT)}")
 
 
@@ -240,7 +250,7 @@ def check_module_code(module: Path, public: bool) -> None:
         fail("MS-3.1", module, f'module "context" must pass module = "{module_id(module)}"')
 
     digest_file = module / ".context-digest"
-    if digest_file.exists() and digest_file.read_text(encoding="utf-8").strip() != context_digest():
+    if digest_file.exists() and digest_file.read_text(encoding="utf-8").strip() != internal_digest(module):
         fail("MS-10.4", digest_file, "stale; run python3 scripts/check_invariants.py --write-digests")
 
 
@@ -317,6 +327,7 @@ REQUIRE_PREVENT_DESTROY = {
         "github_actions_organization_permissions",
         "github_actions_organization_workflow_permissions",
     ),
+    "modules/datadog/platform": ("datadog_logs_index",),
 }
 
 
@@ -324,6 +335,31 @@ REQUIRE_PREVENT_DESTROY = {
 REQUIRE_IGNORE_CHANGES = {
     "modules/github/repository-environment": {"github_repository_environment": "can_admins_bypass"},
 }
+
+
+# ADR-0035: ignore_changes takes no variable, so a module that lets the caller choose who owns the
+# image declares the resource twice, one ignoring the image and one not. Everything else in the two
+# must stay equal, or the choice of owner would change the resource.
+TWIN_RESOURCES = {
+    "modules/gcp/cloud-run-service": "google_cloud_run_v2_service",
+    "modules/gcp/cloud-run-job": "google_cloud_run_v2_job",
+}
+
+
+def check_twin_resources() -> None:
+    for module, rtype in TWIN_RESOURCES.items():
+        text = "".join(read(f) for f in tf_files(ROOT / module))
+        bodies = [b for name, b in blocks(text, "resource") if name == rtype]
+        if len(bodies) != 2:
+            fail("ADR-0035", module, f"expected two {rtype} blocks, found {len(bodies)}")
+            continue
+        if sum("ignore_changes" in b for b in bodies) != 1:
+            fail("ADR-0035", module, f"exactly one {rtype} block must ignore the image")
+        shared = [
+            re.sub(r"(?m)^\s*(count\s*=.*|ignore_changes\s*=\s*\[[^\n]*\]\s*)$", "", b).split() for b in bodies
+        ]
+        if shared[0] != shared[1]:
+            fail("ADR-0035", module, f"the two {rtype} blocks differ in more than count and ignore_changes")
 
 
 def check_prevent_destroy() -> None:
@@ -393,8 +429,9 @@ def main() -> int:
         write_digests()
         return 0
 
-    check_structure(CONTEXT_MODULE, public=False)
-    check_module_code(CONTEXT_MODULE, public=False)
+    for module in internal_modules():
+        check_structure(module, public=False)
+        check_module_code(module, public=False)
     for module in public_modules():
         check_structure(module, public=True)
         check_module_code(module, public=True)
@@ -402,6 +439,7 @@ def main() -> int:
     check_public_ready()
     check_no_internal_identifiers()
     check_prevent_destroy()
+    check_twin_resources()
     check_release_config()
     check_trivyignore()
     check_adr_index()

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/CatylAI/terraform-modules/compare/gcp-pubsub-topic-v0.2.0...gcp-pubsub-topic-v0.2.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **context:** accept Datadog and Grafana modules, and add their shared core ([#83](https://github.com/CatylAI/terraform-modules/issues/83)) ([84c9877](https://github.com/CatylAI/terraform-modules/commit/84c9877c41ec3099d063b366334c64d86c3ba196))
+
 ## [0.2.0](https://github.com/CatylAI/terraform-modules/compare/gcp-pubsub-topic-v0.1.0...gcp-pubsub-topic-v0.2.0) (2026-12-09)
 
 

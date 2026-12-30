@@ -16,8 +16,8 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
 - **MS-1.1** A module is reusable resource logic with no environment knowledge. It has no
   backend, no state and no `provider` block. **[gate]**
 - **MS-1.2** Modules live at `modules/<provider>/<name>/`. `<provider>` is one of `gcp`, `github`,
-  `gws`, `aws`. `<name>` is kebab-case and names the thing, not the provider
-  (`gcs-bucket`, not `google-storage-bucket`).
+  `gws`, `aws`, `datadog`, `grafana` (ADR-0027). `<name>` is kebab-case and names the thing, not
+  the provider (`gcs-bucket`, not `google-storage-bucket`).
 - **MS-1.3** `modules/_internal/` holds modules that other modules call and consumers never
   source directly. They are not released on their own (MS-10.4).
 - **MS-1.4** Every module has, at minimum: `versions.tf`, `variables.tf`, `main.tf` (or files
@@ -74,7 +74,7 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   between environments or deployments, such as project IDs, locations, sizes and images.
   A forgotten value must fail at plan time, not quietly pick something. A value a deploy pipeline
   changes after creation, such as a Cloud Run image, is still required: it seeds the resource and
-  the module then ignores it (ADR-0019).
+  the module then ignores it (ADR-0019), unless the caller says Terraform owns the image (ADR-0035).
 - **MS-2.5** Related settings are grouped into one `object` with `optional(type, default)`
   attributes, `default = {}` and `nullable = false`. The caller overrides one attribute and keeps
   the secure default for the rest. Loose `enable_x` scalars are not used; the group carries its
@@ -105,6 +105,8 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   B.2). **[test]**: every validation has an `expect_failures` run.
 - **MS-2.8** `nullable = false` is set on every variable with a non-null default, so a caller
   passing `null` gets the default rather than a crash.
+- **MS-2.9** A rule that must stop a plan is a `validation`, a `precondition` or a `postcondition`. A
+  `check` block only warns, so use one only where the plan should go ahead anyway.
 
 ## MS-3 Context, naming and labels
 
@@ -130,7 +132,8 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
 - **MS-3.4** Every labelable resource gets `module.context.labels`. That map holds the caller's
   `context.labels` plus the reserved keys `managed-by=terraform`, `tenant`, `environment`,
   `component`, `repo` and `module`. Reserved keys win over caller keys. Values are lowercased and
-  sanitized to GCP label rules. **[test]**
+  sanitized to GCP label rules. A Cloud Run revision template takes the same map unless the caller
+  replaces it to adopt a live service without a new revision (ADR-0035). **[test]**
 - **MS-3.5** No module branches on `context.environment`. Environment differences are expressed
   only as input values in the root's tfvars. This is what makes parity structural rather than
   aspirational. **[gate]**: no reference to `context.environment` outside `_internal/context`.
@@ -188,6 +191,9 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
 - **MS-5.6** **Supply chain** (ADR-0022). Compute that runs images (Cloud Run, GKE) enforces the
   project's Binary Authorization policy by default. The policy itself is the project's, managed
   in its root, so a module never ships a policy of its own.
+- **MS-5.7** An identity that copies data (backup, export, replication) can read everything it could
+  copy. Grant it only the data it copies, on those resources. Where only a broad role exists, deny it
+  the rest.
 
 ## MS-6 Invariants (no knob, ever)
 
@@ -261,11 +267,20 @@ module's `terraform test` suite. A rule with no mark is enforced in review, and 
   `CHANGELOG.md` entry carries the migration, including `moved` blocks.
 - **MS-10.4** A change under `modules/_internal/` changes the behavior of every module that
   calls it, but release-please only bumps the packages whose paths changed. Each module
-  therefore holds `.context-digest`, the SHA-256 of the `_internal/context` tree. The gate
-  fails while any digest is stale. Refreshing the digests touches every dependent module, so
-  release-please bumps each one (ADR-0012). **[gate]**
+  therefore holds `.context-digest`, the SHA-256 of the tree of every `_internal` module it
+  calls. The gate fails while any digest is stale. Refreshing the digests touches every
+  dependent module, so release-please bumps each one (ADR-0012, ADR-0027). **[gate]**
 - **MS-10.5** Commits follow Conventional Commits with the module as scope:
   `feat(gcp-gcs-bucket): ...`.
+- **MS-10.6** Each module's inputs and outputs are compared with its last release tag. A breaking
+  difference fails the gate unless it is declared as release-please reads it: `!` in the pull request
+  title, or a `BREAKING CHANGE:` line in its body. Breaking means an input or output removed or
+  renamed, a new required input, a type that accepts less, or `null` no longer accepted. Changed
+  defaults and validations are printed for the reviewer, who decides. **[gate]**
+  (`scripts/check_interface.py`)
+- **MS-10.7** Anything another repository reads is renamed or removed in the order given in
+  [renaming and removing](../guides/renaming-and-removal.md): new name first, old one dated, proof that
+  nobody reads it, then removal.
 
 ## MS-11 Roots (consumers)
 

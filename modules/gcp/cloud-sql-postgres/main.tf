@@ -55,6 +55,7 @@ resource "google_sql_database_instance" "this" {
     tier                        = var.tier
     edition                     = var.edition
     availability_type           = var.availability_type
+    activation_policy           = var.running ? "ALWAYS" : "NEVER"
     disk_type                   = var.disk.type
     disk_size                   = var.disk.size_gb
     disk_autoresize             = var.disk.autoresize

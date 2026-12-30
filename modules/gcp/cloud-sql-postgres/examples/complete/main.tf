@@ -24,6 +24,7 @@ module "postgres" {
   edition           = "ENTERPRISE"
   tier              = "db-custom-2-7680"
   availability_type = "REGIONAL"
+  running           = true
   require_connector = true
 
   disk = { type = "PD_SSD", size_gb = 20, autoresize = true, autoresize_limit_gb = 500 }

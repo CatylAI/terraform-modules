@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.2.2](https://github.com/CatylAI/terraform-modules/compare/github-org-settings-v0.2.1...github-org-settings-v0.2.2) (2026-12-27)
+
+
+### Bug Fixes
+
+* **context:** accept Datadog and Grafana modules, and add their shared core ([#83](https://github.com/CatylAI/terraform-modules/issues/83)) ([84c9877](https://github.com/CatylAI/terraform-modules/commit/84c9877c41ec3099d063b366334c64d86c3ba196))
+
+## [0.2.1](https://github.com/CatylAI/terraform-modules/compare/github-org-settings-v0.2.0...github-org-settings-v0.2.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* **github-org-settings:** make the two-factor check opt-in ([#64](https://github.com/CatylAI/terraform-modules/issues/64)) ([1e84159](https://github.com/CatylAI/terraform-modules/commit/1e84159d8234f988402031ba44bd259f36d42649))
+
 ## [0.2.0](https://github.com/CatylAI/terraform-modules/compare/github-org-settings-v0.1.0...github-org-settings-v0.2.0) (2026-12-09)
 
 

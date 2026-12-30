@@ -148,12 +148,18 @@ variable "security" {
     current setting as it is. advanced_security is null (not sent) by default; set it only for a
     private or internal repository on the older, combined Advanced Security licence. With split
     licensing (Secret Protection and Code Security sold separately) the API rejects it.
+    dependabot_security_updates is null (not managed) by default: the repository keeps its
+    current setting. Set false where another tool opens dependency pull requests, true for
+    Dependabot's security-update pull requests; true needs vulnerability_alerts = true. Where the
+    organisation enforces a security configuration, leave it null: the API rejects the change
+    (ADR-0036).
   EOT
   type = object({
     vulnerability_alerts            = optional(bool, true)
     secret_scanning                 = optional(bool, true)
     secret_scanning_push_protection = optional(bool, true)
     advanced_security               = optional(bool)
+    dependabot_security_updates     = optional(bool)
   })
   default  = {}
   nullable = false
@@ -166,6 +172,11 @@ variable "security" {
   validation {
     condition     = var.security.advanced_security == null || var.visibility != "public"
     error_message = "security.advanced_security cannot be set on a public repository; GitHub always enables it there."
+  }
+
+  validation {
+    condition     = var.security.dependabot_security_updates != true || var.security.vulnerability_alerts
+    error_message = "security.dependabot_security_updates = true requires security.vulnerability_alerts = true."
   }
 }
 

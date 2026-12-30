@@ -42,6 +42,7 @@ resource "google_project_iam_member" "sql_client" {
 | Version and edition | `POSTGRES_17`, `ENTERPRISE` (set explicitly; the API would pick `ENTERPRISE_PLUS` for 16+) | `database_version`, `edition` |
 | Tier | `db-custom-1-3840`, the smallest dedicated-core tier | `tier`; `ENTERPRISE_PLUS` takes `db-perf-optimized-N-*` only |
 | Availability | `REGIONAL`: a standby in a second zone with automatic failover (MS-5.5, ADR-0021); needs backups and point-in-time recovery | `availability_type = "ZONAL"` in a non-production root |
+| Running | yes | `running = false` to stop an idle non-production instance; storage is still billed |
 | Network | private address in `network.id`; no public address; `ENCRYPTED_ONLY` | `network.allocated_ip_range` to pin a reserved range |
 | Connections | Auth Proxy or a Cloud SQL connector only | `require_connector = false` to allow direct TLS connections |
 | Authentication | `cloudsql.iam_authentication` on; no password users; no `postgres` password | break-glass only: `break_glass_root_password` (ephemeral, write-only) plus `break_glass_version` |
@@ -110,6 +111,19 @@ the records visible:
 
 Changing `cloudsql.enable_pgaudit` restarts the instance, so turn it off or on in the maintenance
 window.
+
+## Vector and text search
+
+[pgvector](https://docs.cloud.google.com/sql/docs/postgres/extensions) and PostgreSQL's own text
+search need no flag or input here. Run `CREATE EXTENSION IF NOT EXISTS vector;` in each database that
+uses it, from a migration whose IAM user has the `cloudsqlsuperuser` role. An index is fastest when it
+fits in memory, so raise `tier` when the vectors outgrow it.
+
+## Password users
+
+The module creates none. An application that cannot log in with IAM yet needs a `google_sql_user` with
+the write-only `password_wo` argument in its root, and `require_connector = false` if it connects
+directly.
 
 ## Using it with other modules
 
@@ -215,6 +229,7 @@ import {
 | name_override | Verbatim instance name, only for adopting an instance that predates the naming convention (ADR-0013). Leave null for new instances. | `string` | `null` | no |
 | query_insights | Query Insights: query plans and latency by query. Client addresses are not recorded by default. | ```object({ enabled = optional(bool, true) query_string_length = optional(number, 1024) record_application_tags = optional(bool, true) record_client_address = optional(bool, false) })``` | `{}` | no |
 | require_connector | When true, the instance accepts connections only through the Cloud SQL Auth Proxy or a Cloud SQL connector, which carry IAM authentication. Direct connections are rejected. | `bool` | `true` | no |
+| running | Set false to stop the instance (activation policy NEVER), for a non-production database that is idle. Storage, backups and any reserved address are still billed, and nothing can connect until it is true again. | `bool` | `true` | no |
 | tier | Machine type. The default, db-custom-1-3840 (1 dedicated vCPU, 3.75 GB), is the smallest dedicated-core tier. The Cloud SQL SLA covers only instances with high availability (availability_type REGIONAL) on dedicated cores; shared-core tiers (db-f1-micro, db-g1-small) and single-zone instances are excluded, so a ZONAL instance has no SLA whatever its tier. ENTERPRISE_PLUS takes db-perf-optimized-N-* tiers only. | `string` | `"db-custom-1-3840"` | no |
 
 ## Outputs

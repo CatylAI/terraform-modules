@@ -43,3 +43,40 @@ module "webhook" {
   encryption              = { kms_key_name = "projects/acme-prod/locations/us-east1/keyRings/run/cryptoKeys/webhook" }
   deletion_protection     = { enabled = true }
 }
+
+# An internal gateway that checks its own keys: reachable only from the VPC, with a mounted config
+# file, custom arguments and sandboxes for running untrusted code.
+module "gateway" {
+  source = "../.."
+
+  context = {
+    tenant      = "acme"
+    environment = "prod"
+    component   = "agent"
+    repo        = "orders-service"
+  }
+  name            = "gateway"
+  project_id      = "acme-prod"
+  region          = "us-east1"
+  image           = "us-east1-docker.pkg.dev/acme-prod/apps/gateway@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+  service_account = "acme-prod-agent-gateway@acme-prod.iam.gserviceaccount.com"
+  description     = "Routes model calls and checks each caller's virtual key."
+
+  # A bot commits each new digest above, and terraform apply deploys it (ADR-0035).
+  image_owner     = "terraform"
+  revision_labels = { team = "platform" }
+  probes          = { startup = { type = "tcp", period_seconds = 10, timeout_seconds = 5 } }
+
+  command = ["gateway"]
+  args    = ["--config", "/etc/gateway/config.yaml"]
+  secret_files = {
+    config = { secret = "acme-prod-agent-gateway-config", directory = "/etc/gateway", file = "config.yaml" }
+  }
+
+  ingress          = { internal_only = true }
+  unauthenticated  = { enabled = true, justification = "The gateway checks its own virtual key on every request." }
+  session_affinity = true
+  sandboxes        = { enabled = true }
+  resources        = { cpu = "2", memory = "4Gi" }
+  scaling          = { max_instances = 4, concurrency = 8 }
+}

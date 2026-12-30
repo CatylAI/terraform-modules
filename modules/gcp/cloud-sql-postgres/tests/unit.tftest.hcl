@@ -189,6 +189,25 @@ run "backup_defaults" {
   }
 }
 
+run "running_by_default" {
+  command = plan
+
+  assert {
+    condition     = google_sql_database_instance.this[0].settings[0].activation_policy == "ALWAYS"
+    error_message = "the instance runs by default."
+  }
+}
+
+run "can_be_stopped" {
+  command = plan
+  variables { running = false }
+
+  assert {
+    condition     = google_sql_database_instance.this[0].settings[0].activation_policy == "NEVER"
+    error_message = "running = false must stop the instance."
+  }
+}
+
 run "zonal_override" {
   command = plan
   variables {

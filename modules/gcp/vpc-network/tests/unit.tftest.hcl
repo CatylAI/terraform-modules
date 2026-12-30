@@ -8,6 +8,12 @@ mock_provider "google" {
       self_link = "https://www.googleapis.com/compute/v1/projects/acme-uat/global/networks/acme-uat-orders-main"
     }
   }
+  mock_resource "google_compute_subnetwork" {
+    override_during = plan
+    defaults = {
+      id = "projects/acme-uat/regions/us-east1/subnetworks/mocked"
+    }
+  }
   mock_resource "google_network_connectivity_internal_range" {
     override_during = plan
     defaults = {
@@ -50,6 +56,10 @@ run "network_secure_defaults" {
     error_message = "routing is regional by default."
   }
   assert {
+    condition     = google_compute_network.this[0].delete_default_routes_on_create == false && google_compute_network.this[0].description == null
+    error_message = "the default internet route is kept and no description is set by default."
+  }
+  assert {
     condition     = google_compute_network.this[0].deletion_policy == "PREVENT"
     error_message = "the network must be deletion-protected by default."
   }
@@ -84,6 +94,10 @@ run "subnet_secure_defaults" {
   assert {
     condition     = google_compute_subnetwork.this["gke"].deletion_policy == "PREVENT" && length(google_compute_subnetwork.this["gke"].secondary_ip_range) == 0
     error_message = "subnets are deletion-protected and have no secondary ranges by default."
+  }
+  assert {
+    condition     = length(google_compute_subnetwork_iam_member.network_user) == 0
+    error_message = "nobody is granted use of a subnet by default."
   }
 }
 
@@ -187,7 +201,11 @@ run "nat_with_static_address" {
   }
   assert {
     condition     = google_compute_router_nat.this[0].source_subnetwork_ip_ranges_to_nat == "ALL_SUBNETWORKS_ALL_IP_RANGES" && google_compute_router.nat[0].region == "us-east1"
-    error_message = "NAT covers every subnet range in its region."
+    error_message = "NAT covers every subnet range in its region by default."
+  }
+  assert {
+    condition     = google_compute_router.nat[0].name == "acme-uat-orders-main-nat" && google_compute_router_nat.this[0].name == "acme-uat-orders-main-nat" && length(google_compute_router_nat.this[0].subnetwork) == 0
+    error_message = "the router and gateway are named <network>-nat, and list no subnets by default."
   }
   assert {
     condition     = google_compute_router_nat.this[0].log_config[0].enable == true && google_compute_router_nat.this[0].log_config[0].filter == "ERRORS_ONLY"
@@ -219,6 +237,48 @@ run "nat_with_static_port_allocation" {
   }
 }
 
+run "nat_with_listed_subnets" {
+  command = plan
+  variables {
+    subnets = {
+      app  = { region = "us-east1", cidr = "10.10.0.0/24" }
+      data = { region = "us-east1", cidr = "10.11.0.0/24" }
+    }
+    nat = { enabled = true, region = "us-east1", subnets = ["app"] }
+  }
+
+  assert {
+    condition     = google_compute_router_nat.this[0].source_subnetwork_ip_ranges_to_nat == "LIST_OF_SUBNETWORKS" && length(google_compute_router_nat.this[0].subnetwork) == 1
+    error_message = "nat.subnets must limit the gateway to the listed subnets."
+  }
+  assert {
+    condition     = one(google_compute_router_nat.this[0].subnetwork).name == "projects/acme-uat/regions/us-east1/subnetworks/mocked" && one(google_compute_router_nat.this[0].subnetwork).source_ip_ranges_to_nat == toset(["ALL_IP_RANGES"])
+    error_message = "a listed subnet must be named by id, with every range translated."
+  }
+}
+
+run "subnet_network_users" {
+  command = plan
+  variables {
+    subnets = {
+      app = {
+        region        = "us-east1"
+        cidr          = "10.10.0.0/24"
+        network_users = { deployer = "serviceAccount:deployer@acme-uat.iam.gserviceaccount.com" }
+      }
+    }
+  }
+
+  assert {
+    condition     = keys(google_compute_subnetwork_iam_member.network_user) == ["app/deployer"]
+    error_message = "a grant must be keyed <subnet>/<member name>."
+  }
+  assert {
+    condition     = google_compute_subnetwork_iam_member.network_user["app/deployer"].role == "roles/compute.networkUser" && google_compute_subnetwork_iam_member.network_user["app/deployer"].subnetwork == "acme-uat-orders-main-app" && google_compute_subnetwork_iam_member.network_user["app/deployer"].region == "us-east1" && google_compute_subnetwork_iam_member.network_user["app/deployer"].member == "serviceAccount:deployer@acme-uat.iam.gserviceaccount.com"
+    error_message = "network_users must be granted networkUser on that one subnet."
+  }
+}
+
 run "nat_with_larger_dynamic_range" {
   command = plan
   variables {
@@ -234,12 +294,12 @@ run "nat_with_larger_dynamic_range" {
 run "nat_with_automatic_addresses" {
   command = plan
   variables {
-    nat = { enabled = true, region = "us-east1", static_address = false }
+    nat = { enabled = true, region = "us-east1", static_address = { enabled = false } }
   }
 
   assert {
     condition     = length(google_compute_address.nat) == 0 && google_compute_router_nat.this[0].nat_ip_allocate_option == "AUTO_ONLY"
-    error_message = "static_address = false must let Google allocate NAT addresses."
+    error_message = "static_address.enabled = false must let Google allocate NAT addresses."
   }
   assert {
     condition     = output.nat_address == null
@@ -301,7 +361,7 @@ run "outputs" {
     error_message = "network outputs must be the network's id, name and self link."
   }
   assert {
-    condition     = keys(output.subnet_ids) == ["gke"] && keys(output.subnet_self_links) == ["gke"]
+    condition     = keys(output.subnet_ids) == ["gke"] && keys(output.subnet_self_links) == ["gke"] && output.subnet_names["gke"] == "acme-uat-orders-main-gke"
     error_message = "subnet outputs must be keyed like var.subnets."
   }
   assert {
@@ -322,18 +382,18 @@ run "disabled_creates_nothing" {
   command = plan
   variables {
     enabled = false
-    subnets = { gke = { region = "us-east1", cidr = "10.10.0.0/20" } }
-    nat     = { enabled = true, region = "us-east1" }
+    subnets = { gke = { region = "us-east1", cidr = "10.10.0.0/20", network_users = { deployer = "serviceAccount:deployer@acme-uat.iam.gserviceaccount.com" } } }
+    nat     = { enabled = true, region = "us-east1", subnets = ["gke"] }
 
     private_services_access = { enabled = true }
   }
 
   assert {
-    condition     = length(google_compute_network.this) == 0 && length(google_compute_subnetwork.this) == 0 && length(google_compute_address.nat) == 0 && length(google_compute_router.nat) == 0 && length(google_compute_router_nat.this) == 0 && length(google_compute_global_address.private_services) == 0 && length(google_service_networking_connection.this) == 0
+    condition     = length(google_compute_network.this) == 0 && length(google_compute_subnetwork.this) == 0 && length(google_compute_subnetwork_iam_member.network_user) == 0 && length(google_compute_address.nat) == 0 && length(google_compute_router.nat) == 0 && length(google_compute_router_nat.this) == 0 && length(google_compute_global_address.private_services) == 0 && length(google_service_networking_connection.this) == 0
     error_message = "enabled = false must create nothing."
   }
   assert {
-    condition     = output.network_id == null && output.network_name == null && output.network_self_link == null && output.subnet_ids == {} && output.subnet_self_links == {} && output.subnet_cidrs == {} && output.secondary_range_names == {} && output.nat_address == null && output.private_services_range_name == null && output.private_services_connection_id == null
+    condition     = output.network_id == null && output.network_name == null && output.network_self_link == null && output.subnet_ids == {} && output.subnet_names == {} && output.subnet_self_links == {} && output.subnet_cidrs == {} && output.secondary_range_names == {} && output.nat_address == null && output.private_services_range_name == null && output.private_services_connection_id == null
     error_message = "every output must be null or empty when disabled."
   }
 }
@@ -345,6 +405,100 @@ run "adopts_existing_name" {
   assert {
     condition     = google_compute_network.this[0].name == "legacy-vpc"
     error_message = "name_override must be used verbatim."
+  }
+}
+
+# The next four runs hold the attribute values of networks that existed before the module, so a
+# change here that would alter an adopted network fails the test. What they cannot show is state: an
+# adoption still needs a plan against it (README, "Adopting an existing network").
+
+run "adopts_network_with_nat_and_private_services" {
+  command = plan
+  variables {
+    name_override           = "orders-uat"
+    subnets                 = { run = { region = "us-east1", cidr = "10.20.0.0/24", flow_logs_sampling = 0 } }
+    nat                     = { enabled = true, region = "us-east1", subnets = ["run"], name_override = "orders-uat", static_address = { enabled = false }, dynamic_port_allocation = false }
+    private_services_access = { enabled = true }
+    deletion_protection     = { enabled = false }
+  }
+
+  assert {
+    condition     = google_compute_subnetwork.this["run"].name == "orders-uat-run" && google_compute_subnetwork.this["run"].private_ip_google_access == true && length(google_compute_subnetwork.this["run"].log_config) == 0
+    error_message = "the subnet must keep its name, Private Google Access and no flow logs."
+  }
+  assert {
+    condition     = google_compute_router.nat[0].name == "orders-uat" && google_compute_router_nat.this[0].name == "orders-uat" && google_compute_router_nat.this[0].nat_ip_allocate_option == "AUTO_ONLY" && google_compute_router_nat.this[0].source_subnetwork_ip_ranges_to_nat == "LIST_OF_SUBNETWORKS"
+    error_message = "the router and gateway must keep their names, automatic addresses and listed subnet."
+  }
+  assert {
+    condition     = google_compute_router_nat.this[0].enable_dynamic_port_allocation == false && google_compute_router_nat.this[0].max_ports_per_vm == null && length(google_compute_address.nat) == 0
+    error_message = "the gateway must keep static port allocation and reserve no address."
+  }
+  assert {
+    condition     = google_compute_global_address.private_services[0].name == "orders-uat-psa" && google_service_networking_connection.this[0].reserved_peering_ranges == tolist(["orders-uat-psa"]) && google_service_networking_connection.this[0].deletion_policy == "DELETE"
+    error_message = "the private services range and connection must keep their names and the provider's default deletion policy."
+  }
+}
+
+run "adopts_isolated_network" {
+  command = plan
+  variables {
+    name_override         = "orders-uat-sandbox"
+    delete_default_routes = true
+    subnets               = { sandbox = { region = "us-east1", cidr = "10.200.0.0/26", private_google_access = false, flow_logs_sampling = 0, name_override = "orders-uat-sandbox" } }
+  }
+
+  assert {
+    condition     = google_compute_network.this[0].delete_default_routes_on_create == true && google_compute_subnetwork.this["sandbox"].private_ip_google_access == false
+    error_message = "a network with no way out must have no default route and no Private Google Access."
+  }
+  assert {
+    condition     = google_compute_subnetwork.this["sandbox"].name == "orders-uat-sandbox"
+    error_message = "a subnet's name_override must be used verbatim."
+  }
+}
+
+run "adopts_network_with_static_egress_address" {
+  command = plan
+  variables {
+    name_override = "contact"
+    subnets       = { run = { region = "us-east1", cidr = "10.10.0.0/26", flow_logs_sampling = 0 } }
+    nat = {
+      enabled                 = true
+      region                  = "us-east1"
+      subnets                 = ["run"]
+      name_override           = "contact"
+      static_address          = { name_override = "contact-egress", description = "The relay trusts this address." }
+      dynamic_port_allocation = false
+    }
+  }
+
+  assert {
+    condition     = google_compute_address.nat[0].name == "contact-egress" && google_compute_address.nat[0].description == "The relay trusts this address."
+    error_message = "the egress address must keep its name and description; the provider replaces it if either changes."
+  }
+  assert {
+    condition     = google_compute_router.nat[0].name == "contact" && google_compute_router_nat.this[0].name == "contact" && google_compute_router_nat.this[0].nat_ip_allocate_option == "MANUAL_ONLY"
+    error_message = "the router and gateway must keep their names and the reserved address."
+  }
+}
+
+run "adopts_network_with_description_and_fixed_ports" {
+  command = plan
+  variables {
+    name_override = "ci-runners"
+    description   = "Runner VMs only."
+    subnets       = { us-east1 = { region = "us-east1", cidr = "10.90.0.0/24", flow_logs_sampling = 0 } }
+    nat           = { enabled = true, region = "us-east1", name_override = "ci-runners", static_address = { enabled = false }, dynamic_port_allocation = false, min_ports_per_vm = 1024 }
+  }
+
+  assert {
+    condition     = google_compute_network.this[0].description == "Runner VMs only." && google_compute_subnetwork.this["us-east1"].name == "ci-runners-us-east1"
+    error_message = "the network must keep its description, and a region is a valid subnet key."
+  }
+  assert {
+    condition     = google_compute_router_nat.this[0].min_ports_per_vm == 1024 && google_compute_router_nat.this[0].source_subnetwork_ip_ranges_to_nat == "ALL_SUBNETWORKS_ALL_IP_RANGES"
+    error_message = "the gateway must keep its fixed port count and serve every subnet."
   }
 }
 
@@ -375,8 +529,8 @@ run "complete_configuration" {
     error_message = "deletion protection must be switchable off for scratch environments."
   }
   assert {
-    condition     = google_service_networking_connection.this[0].deletion_policy == "REMOVE_PEERING"
-    error_message = "unprotected, the private services peering must be removed on destroy so the network can be deleted."
+    condition     = google_service_networking_connection.this[0].deletion_policy == "DELETE" && google_compute_global_address.private_services[0].deletion_policy == "DELETE"
+    error_message = "unprotected, the private services range and connection must be deletable."
   }
   assert {
     condition     = length(google_compute_subnetwork.this["gke"].secondary_ip_range) == 2 && length([for r in google_compute_subnetwork.this["gke"].secondary_ip_range : r if r.range_name == "pods" && r.ip_cidr_range == "10.20.0.0/16"]) == 1
@@ -462,6 +616,63 @@ run "rejects_nat_without_region" {
   command = plan
   variables { nat = { enabled = true } }
   expect_failures = [var.nat]
+}
+
+run "rejects_nat_subnet_not_in_subnets" {
+  command = plan
+  variables {
+    subnets = { app = { region = "us-east1", cidr = "10.10.0.0/24" } }
+    nat     = { enabled = true, region = "us-east1", subnets = ["web"] }
+  }
+  expect_failures = [var.nat]
+}
+
+run "rejects_nat_subnet_in_another_region" {
+  command = plan
+  variables {
+    subnets = { app = { region = "us-west1", cidr = "10.10.0.0/24" } }
+    nat     = { enabled = true, region = "us-east1", subnets = ["app"] }
+  }
+  expect_failures = [var.nat]
+}
+
+run "rejects_empty_nat_subnets" {
+  command = plan
+  variables { nat = { enabled = true, region = "us-east1", subnets = [] } }
+  expect_failures = [var.nat]
+}
+
+run "rejects_invalid_nat_name_override" {
+  command = plan
+  variables { nat = { enabled = true, region = "us-east1", name_override = "Bad_Name" } }
+  expect_failures = [var.nat]
+}
+
+run "rejects_invalid_nat_address_name_override" {
+  command = plan
+  variables { nat = { enabled = true, region = "us-east1", static_address = { name_override = "Bad_Name" } } }
+  expect_failures = [var.nat]
+}
+
+run "rejects_nat_without_default_route" {
+  command = plan
+  variables {
+    delete_default_routes = true
+    nat                   = { enabled = true, region = "us-east1" }
+  }
+  expect_failures = [var.delete_default_routes]
+}
+
+run "rejects_invalid_subnet_name_override" {
+  command = plan
+  variables { subnets = { app = { region = "us-east1", cidr = "10.10.0.0/24", name_override = "Bad_Name" } } }
+  expect_failures = [var.subnets]
+}
+
+run "rejects_public_network_user" {
+  command = plan
+  variables { subnets = { app = { region = "us-east1", cidr = "10.10.0.0/24", network_users = { everyone = "allAuthenticatedUsers" } } } }
+  expect_failures = [var.subnets]
 }
 
 run "rejects_nat_min_ports_out_of_range" {

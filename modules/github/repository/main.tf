@@ -91,6 +91,19 @@ resource "github_repository_vulnerability_alerts" "this" {
   enabled    = var.security.vulnerability_alerts
 }
 
+# Dependabot security updates (the pull requests, not the alerts). Null leaves the repository's
+# current setting alone, which is also what an organisation's enforced security configuration
+# needs: GitHub rejects per-repository changes under one (ADR-0036). GitHub refuses to turn
+# updates on before alerts, hence the explicit ordering.
+resource "github_repository_dependabot_security_updates" "this" {
+  count = var.enabled && var.security.dependabot_security_updates != null ? 1 : 0
+
+  repository = github_repository.this[0].name
+  enabled    = var.security.dependabot_security_updates
+
+  depends_on = [github_repository_vulnerability_alerts.this]
+}
+
 resource "github_repository_ruleset" "this" {
   count = var.enabled && local.ruleset.enabled ? 1 : 0
 

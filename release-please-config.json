@@ -5,15 +5,28 @@
   "include-v-in-tag": true,
   "tag-separator": "-",
   "separate-pull-requests": true,
+  "always-update": true,
   "bump-minor-pre-major": true,
   "bump-patch-for-minor-pre-major": false,
   "packages": {
+    "modules/datadog/platform": {
+      "component": "datadog-platform",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/datadog/service": {
+      "component": "datadog-service",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/artifact-registry-repo": {
       "component": "gcp-artifact-registry-repo",
       "changelog-path": "CHANGELOG.md"
     },
     "modules/gcp/bigquery-dataset": {
       "component": "gcp-bigquery-dataset",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/gcp/cloud-run-job": {
+      "component": "gcp-cloud-run-job",
       "changelog-path": "CHANGELOG.md"
     },
     "modules/gcp/cloud-run-service": {
@@ -24,12 +37,28 @@
       "component": "gcp-cloud-sql-postgres",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/firebase-web-app": {
+      "component": "gcp-firebase-web-app",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/gcp/firestore-database": {
+      "component": "gcp-firestore-database",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/gcp/gcs-bucket": {
       "component": "gcp-gcs-bucket",
       "changelog-path": "CHANGELOG.md"
     },
     "modules/gcp/gke-cluster": {
       "component": "gcp-gke-cluster",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/gcp/logging": {
+      "component": "gcp-logging",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/gcp/monitoring": {
+      "component": "gcp-monitoring",
       "changelog-path": "CHANGELOG.md"
     },
     "modules/gcp/project-services": {
@@ -52,6 +81,10 @@
       "component": "gcp-vpc-network",
       "changelog-path": "CHANGELOG.md"
     },
+    "modules/gcp/workload-identity-pool": {
+      "component": "gcp-workload-identity-pool",
+      "changelog-path": "CHANGELOG.md"
+    },
     "modules/github/app-installation": {
       "component": "github-app-installation",
       "changelog-path": "CHANGELOG.md"
@@ -70,6 +103,14 @@
     },
     "modules/github/repository-environment": {
       "component": "github-repository-environment",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/grafana/platform": {
+      "component": "grafana-platform",
+      "changelog-path": "CHANGELOG.md"
+    },
+    "modules/grafana/service": {
+      "component": "grafana-service",
       "changelog-path": "CHANGELOG.md"
     }
   }

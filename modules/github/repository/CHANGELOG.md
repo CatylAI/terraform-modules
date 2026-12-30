@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.3.0](https://github.com/CatylAI/terraform-modules/compare/github-repository-v0.2.1...github-repository-v0.3.0) (2026-12-29)
+
+
+### Features
+
+* **github-repository:** manage Dependabot security updates ([#119](https://github.com/CatylAI/terraform-modules/issues/119)) ([a9b0e86](https://github.com/CatylAI/terraform-modules/commit/a9b0e862dcc391e16df23b3056b8e47ba9f2683e))
+
+## [0.2.1](https://github.com/CatylAI/terraform-modules/compare/github-repository-v0.2.0...github-repository-v0.2.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **context:** accept Datadog and Grafana modules, and add their shared core ([#83](https://github.com/CatylAI/terraform-modules/issues/83)) ([84c9877](https://github.com/CatylAI/terraform-modules/commit/84c9877c41ec3099d063b366334c64d86c3ba196))
+
 ## [0.2.0](https://github.com/CatylAI/terraform-modules/compare/github-repository-v0.1.0...github-repository-v0.2.0) (2026-12-09)
 
 

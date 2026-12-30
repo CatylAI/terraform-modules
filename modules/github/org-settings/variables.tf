@@ -213,3 +213,12 @@ variable "workflow_permissions" {
     error_message = "workflow_permissions.default_workflow_permissions must be read or write."
   }
 }
+
+variable "two_factor_check" {
+  description = "Verify on every plan that the organisation requires two-factor authentication, which the github provider can read but not set. Off by default: the read needs an organisation owner's token and lists every repository and member, so a least-privilege CI token (a GitHub App) cannot make it. Turn it on only in a root that plans with an owner's token, where a failed read is an error."
+  type = object({
+    enabled = optional(bool, false)
+  })
+  default  = {}
+  nullable = false
+}

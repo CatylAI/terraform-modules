@@ -40,6 +40,24 @@ variable "project_id" {
   }
 }
 
+variable "description" {
+  description = "What the network is for. Null leaves it unset. It cannot change after creation: a new value replaces the network."
+  type        = string
+  default     = null
+}
+
+variable "delete_default_routes" {
+  description = "Set true to create the network without the default route to the internet, for workloads that must have no way out. Cloud NAT and Private Google Access need that route, so leave it false for a network that uses either. It acts only when the network is created: a later change does not touch the routes."
+  type        = bool
+  default     = false
+  nullable    = false
+
+  validation {
+    condition     = !(var.delete_default_routes && var.nat.enabled)
+    error_message = "delete_default_routes removes the route Cloud NAT needs; use one or the other."
+  }
+}
+
 variable "routing_mode" {
   description = "REGIONAL (routers advertise only their region's subnets) or GLOBAL (all regions)."
   type        = string
@@ -53,12 +71,29 @@ variable "routing_mode" {
 }
 
 variable "subnets" {
-  description = "Subnets, keyed by a short kebab-case name: region, IPv4 cidr, and optional secondary ranges keyed by range name (for GKE pods and services). A cidr or secondary range is either a fixed block (10.10.0.0/20) or a size alone (/20): a size reserves a free block of that size from ip_allocation.pool through a Google internal range, so ranges never need hand-planning and never overlap within the network. Private Google Access is always on. Flow logs are on, sampled at flow_logs_sampling (0-1); set it to 0 to turn them off for that subnet."
+  description = <<-EOT
+    Subnets, keyed by a short kebab-case name. Each takes:
+      region                 region name
+      cidr                   a fixed IPv4 block (10.10.0.0/20), or a size alone (/20)
+      secondary_ranges       further ranges by range name (GKE pods and services), fixed or sized
+      flow_logs_sampling     share of flows logged, 0-1; 0 turns flow logs off for the subnet
+      private_google_access  reach Google APIs without an external address; false only for a subnet
+                             that must reach nothing
+      network_users          principals granted roles/compute.networkUser on the subnet, keyed by a
+                             stable member name, so they can attach workloads to it
+      name_override          verbatim subnet name, only for adopting one not named <network>-<key>
+                             (ADR-0013)
+    A size reserves a free block of that size from ip_allocation.pool through a Google internal
+    range, so ranges never need hand-planning and never overlap within the network.
+  EOT
   type = map(object({
-    region             = string
-    cidr               = string
-    secondary_ranges   = optional(map(string), {})
-    flow_logs_sampling = optional(number, 0.1)
+    region                = string
+    cidr                  = string
+    secondary_ranges      = optional(map(string), {})
+    flow_logs_sampling    = optional(number, 0.1)
+    private_google_access = optional(bool, true)
+    network_users         = optional(map(string), {})
+    name_override         = optional(string)
   }))
   default  = {}
   nullable = false
@@ -89,6 +124,16 @@ variable "subnets" {
     condition     = alltrue([for s in values(var.subnets) : try(s.flow_logs_sampling >= 0 && s.flow_logs_sampling <= 1, false)])
     error_message = "subnets flow_logs_sampling must be from 0 (flow logs off) to 1."
   }
+
+  validation {
+    condition     = alltrue([for s in values(var.subnets) : length(setintersection(values(s.network_users), ["allUsers", "allAuthenticatedUsers"])) == 0])
+    error_message = "subnets network_users must not name allUsers or allAuthenticatedUsers (module-standard MS-6.4)."
+  }
+
+  validation {
+    condition     = alltrue([for s in values(var.subnets) : s.name_override == null || can(regex("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$", s.name_override))])
+    error_message = "subnets name_override must be a subnet name: at most 63 lowercase letters, digits and hyphens, starting with a letter and not ending with a hyphen."
+  }
 }
 
 variable "ip_allocation" {
@@ -107,14 +152,36 @@ variable "ip_allocation" {
 }
 
 variable "nat" {
-  description = "Cloud NAT for outbound traffic from private workloads in one region. Off by default, because a NAT gateway is billed by the hour (MS-14.2). When enabled, every subnet range in that region is translated through one reserved static address, so the egress path keeps a stable identity for allowlists; static_address = false lets Google allocate addresses instead. Only errors are logged. dynamic_port_allocation (on by default) gives each VM min_ports_per_vm ports and grows it on demand up to max_ports_per_vm, so a busy node does not exhaust its ports while idle ones hold few; with it on, both are powers of two, min at least 32 and max above min. Off, every VM gets a fixed min_ports_per_vm and max_ports_per_vm is not used. Dynamic allocation turns endpoint-independent mapping off, which it requires."
+  description = <<-EOT
+    Cloud NAT for outbound traffic from private workloads in one region. Off by default, because a
+    gateway is billed (MS-14.2). Only errors are logged. When enabled:
+      region                   region of the gateway; required
+      subnets                  keys of the var.subnets entries it serves; null serves every subnet
+                               range in the region
+      static_address           one reserved egress address, for allowlists: enabled (default true;
+                               false lets Google allocate addresses), description, and name_override
+      dynamic_port_allocation  give each VM min_ports_per_vm ports and grow it on demand up to
+                               max_ports_per_vm, so a busy node does not run out while idle ones hold
+                               few. Both are then powers of two, min at least 32 and max above it.
+                               Turns endpoint-independent mapping off, which it requires. Off, every
+                               VM gets a fixed min_ports_per_vm, and max_ports_per_vm is not used
+      min_ports_per_vm         null is 64
+      name_override            verbatim router and gateway name
+    Both name_override attributes are only for adopting resources not named <network>-nat (ADR-0013).
+  EOT
   type = object({
-    enabled                 = optional(bool, false)
-    region                  = optional(string)
-    static_address          = optional(bool, true)
+    enabled = optional(bool, false)
+    region  = optional(string)
+    subnets = optional(set(string))
+    static_address = optional(object({
+      enabled       = optional(bool, true)
+      description   = optional(string)
+      name_override = optional(string)
+    }), {})
     dynamic_port_allocation = optional(bool, true)
-    min_ports_per_vm        = optional(number, 64)
+    min_ports_per_vm        = optional(number)
     max_ports_per_vm        = optional(number, 4096)
+    name_override           = optional(string)
   })
   default  = {}
   nullable = false
@@ -125,12 +192,22 @@ variable "nat" {
   }
 
   validation {
-    condition     = try(var.nat.min_ports_per_vm >= 2 && var.nat.min_ports_per_vm <= 65536 && floor(var.nat.min_ports_per_vm) == var.nat.min_ports_per_vm, false)
+    condition     = var.nat.subnets == null || try(length(var.nat.subnets) > 0 && alltrue([for key in var.nat.subnets : var.subnets[key].region == var.nat.region]), false)
+    error_message = "nat.subnets must be null (every subnet in the region) or name at least one var.subnets key, each in nat.region."
+  }
+
+  validation {
+    condition     = alltrue([for name in [var.nat.name_override, var.nat.static_address.name_override] : name == null || can(regex("^[a-z]([-a-z0-9]{0,61}[a-z0-9])?$", name))])
+    error_message = "nat.name_override and nat.static_address.name_override must be at most 63 lowercase letters, digits and hyphens, starting with a letter and not ending with a hyphen."
+  }
+
+  validation {
+    condition     = var.nat.min_ports_per_vm == null || try(var.nat.min_ports_per_vm >= 2 && var.nat.min_ports_per_vm <= 65536 && floor(var.nat.min_ports_per_vm) == var.nat.min_ports_per_vm, false)
     error_message = "nat.min_ports_per_vm must be a whole number from 2 to 65536."
   }
 
   validation {
-    condition     = !var.nat.dynamic_port_allocation || try(contains([for i in range(5, 17) : pow(2, i)], var.nat.min_ports_per_vm) && contains([for i in range(6, 17) : pow(2, i)], var.nat.max_ports_per_vm) && var.nat.max_ports_per_vm > var.nat.min_ports_per_vm, false)
+    condition     = !var.nat.dynamic_port_allocation || try(contains([for i in range(5, 17) : pow(2, i)], coalesce(var.nat.min_ports_per_vm, 64)) && contains([for i in range(6, 17) : pow(2, i)], var.nat.max_ports_per_vm) && var.nat.max_ports_per_vm > coalesce(var.nat.min_ports_per_vm, 64), false)
     error_message = "With nat.dynamic_port_allocation on, nat.min_ports_per_vm must be a power of two of at least 32, and nat.max_ports_per_vm a power of two above it, at most 65536."
   }
 }
@@ -151,7 +228,7 @@ variable "private_services_access" {
 }
 
 variable "deletion_protection" {
-  description = "When enabled, Terraform refuses to destroy the network, its subnets, the NAT address and the private services connection (deletion_policy PREVENT). Disabled, the private services peering is removed on destroy so the network can be deleted."
+  description = "When enabled, Terraform refuses to destroy the network, its subnets, the NAT address, and the private services range and connection (deletion_policy PREVENT)."
   type = object({
     enabled = optional(bool, true)
   })

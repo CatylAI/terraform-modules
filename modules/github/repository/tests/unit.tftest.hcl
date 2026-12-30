@@ -52,6 +52,10 @@ run "secure_defaults" {
     error_message = "vulnerability alerts must be on by default."
   }
   assert {
+    condition     = length(github_repository_dependabot_security_updates.this) == 0
+    error_message = "Dependabot security updates must not be managed by default (null leaves GitHub's setting alone, ADR-0036)."
+  }
+  assert {
     condition     = github_repository.this[0].has_issues == true && github_repository.this[0].has_wiki == false && github_repository.this[0].has_projects == false && github_repository.this[0].has_discussions == false && github_repository.this[0].is_template == false
     error_message = "features must default to issues on; wiki, projects, discussions and template off."
   }
@@ -145,6 +149,7 @@ run "repository_name_is_used_verbatim" {
     repository_name   = ".github"
     labels            = { agent-ready = { name = "agent: ready", color = "0e8a16" } }
     actions_variables = { AGENT_ENABLED = "false" }
+    security          = { dependabot_security_updates = false }
   }
 
   assert {
@@ -155,6 +160,7 @@ run "repository_name_is_used_verbatim" {
     condition = (
       github_repository_ruleset.this[0].repository == ".github" &&
       github_repository_vulnerability_alerts.this[0].repository == ".github" &&
+      github_repository_dependabot_security_updates.this[0].repository == ".github" &&
       github_issue_label.this["agent-ready"].repository == ".github" &&
       github_actions_variable.this["AGENT_ENABLED"].repository == ".github"
     )
@@ -168,6 +174,7 @@ run "disabled_creates_nothing" {
     enabled           = false
     labels            = { bug = { color = "d73a4a" } }
     actions_variables = { AGENT_ENABLED = "false" }
+    security          = { dependabot_security_updates = true }
     default_branch_ruleset = {
       required_status_checks = { gate = {} }
     }
@@ -178,6 +185,7 @@ run "disabled_creates_nothing" {
       length(github_repository.this) == 0 &&
       length(github_repository_ruleset.this) == 0 &&
       length(github_repository_vulnerability_alerts.this) == 0 &&
+      length(github_repository_dependabot_security_updates.this) == 0 &&
       length(github_issue_label.this) == 0 &&
       length(github_actions_variable.this) == 0 &&
       length(data.github_repository.this) == 0
@@ -391,6 +399,54 @@ run "overrides_keep_other_defaults" {
   }
 }
 
+run "dependabot_security_updates_can_be_turned_off" {
+  command = plan
+  variables {
+    security = { dependabot_security_updates = false }
+  }
+
+  assert {
+    condition = (
+      length(github_repository_dependabot_security_updates.this) == 1 &&
+      github_repository_dependabot_security_updates.this[0].enabled == false &&
+      github_repository_dependabot_security_updates.this[0].repository == "orders-service"
+    )
+    error_message = "dependabot_security_updates = false must manage the setting and turn it off."
+  }
+  assert {
+    condition     = github_repository_vulnerability_alerts.this[0].enabled == true
+    error_message = "turning security updates off must keep vulnerability alerts on."
+  }
+}
+
+run "dependabot_security_updates_can_be_turned_off_with_alerts_off" {
+  command = plan
+  variables {
+    security = { vulnerability_alerts = false, dependabot_security_updates = false }
+  }
+
+  assert {
+    condition     = github_repository_dependabot_security_updates.this[0].enabled == false && github_repository_vulnerability_alerts.this[0].enabled == false
+    error_message = "security updates off needs no alerts; both must be sent as off."
+  }
+}
+
+run "dependabot_security_updates_can_be_turned_on_with_alerts" {
+  command = plan
+  variables {
+    security = { vulnerability_alerts = true, dependabot_security_updates = true }
+  }
+
+  assert {
+    condition     = length(github_repository_dependabot_security_updates.this) == 1 && github_repository_dependabot_security_updates.this[0].enabled == true
+    error_message = "dependabot_security_updates = true must turn the setting on."
+  }
+  assert {
+    condition     = github_repository_vulnerability_alerts.this[0].enabled == true && github_repository.this[0].security_and_analysis[0].secret_scanning[0].status == "enabled"
+    error_message = "setting security updates must keep the other security defaults."
+  }
+}
+
 # --- validations: every one fails on bad input (MS-2.7) ------------------------------------------
 
 run "rejects_missing_visibility" {
@@ -447,6 +503,12 @@ run "rejects_advanced_security_on_public_repo" {
     visibility = "public"
     security   = { advanced_security = true }
   }
+  expect_failures = [var.security]
+}
+
+run "rejects_security_updates_without_alerts" {
+  command = plan
+  variables { security = { vulnerability_alerts = false, dependabot_security_updates = true } }
   expect_failures = [var.security]
 }
 

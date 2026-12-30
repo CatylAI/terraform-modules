@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.4.0](https://github.com/CatylAI/terraform-modules/compare/gcp-cloud-run-service-v0.3.0...gcp-cloud-run-service-v0.4.0) (2026-12-27)
+
+
+### Features
+
+* **gcp-cloud-run-service:** let Terraform own the image, and adopt a live revision unchanged ([#113](https://github.com/CatylAI/terraform-modules/issues/113)) ([396dcb0](https://github.com/CatylAI/terraform-modules/commit/396dcb0d889de77ff26aa964eab358e7c2b8c542))
+
+
+### Bug Fixes
+
+* **context:** accept Datadog and Grafana modules, and add their shared core ([#83](https://github.com/CatylAI/terraform-modules/issues/83)) ([84c9877](https://github.com/CatylAI/terraform-modules/commit/84c9877c41ec3099d063b366334c64d86c3ba196))
+
+## [0.3.0](https://github.com/CatylAI/terraform-modules/compare/gcp-cloud-run-service-v0.2.0...gcp-cloud-run-service-v0.3.0) (2026-12-25)
+
+
+### Features
+
+* **gcp-cloud-run-service:** add mounted files, arguments, internal-only ingress and sandboxes ([#71](https://github.com/CatylAI/terraform-modules/issues/71)) ([b70e45e](https://github.com/CatylAI/terraform-modules/commit/b70e45e4d83847a3fa5b93821cd74e9fd328ab8d))
+
 ## [0.2.0](https://github.com/CatylAI/terraform-modules/compare/gcp-cloud-run-service-v0.1.0...gcp-cloud-run-service-v0.2.0) (2026-12-09)
 
 

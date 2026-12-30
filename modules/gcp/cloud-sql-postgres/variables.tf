@@ -123,6 +123,13 @@ variable "availability_type" {
   }
 }
 
+variable "running" {
+  description = "Set false to stop the instance (activation policy NEVER), for a non-production database that is idle. Storage, backups and any reserved address are still billed, and nothing can connect until it is true again."
+  type        = bool
+  default     = true
+  nullable    = false
+}
+
 variable "disk" {
   description = "Data disk. size_gb is the initial size; with autoresize on (the default) Cloud SQL grows it and the module ignores later drift, so raising size_gb does not resize a running instance. autoresize_limit_gb 0 means no limit."
   type = object({
