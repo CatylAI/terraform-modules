@@ -1,6 +1,6 @@
 # The smallest correct call: every secure default applies, and nobody can impersonate the account.
 # A consumer sources the module by tag:
-#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/service-account?ref=gcp-service-account-v0.3.1" # x-release-please-version
+#   source = "git::https://github.com/CatylAI/terraform-modules.git//modules/gcp/service-account?ref=gcp-service-account-v0.3.2" # x-release-please-version
 module "service_account" {
   source = "../.."
 
