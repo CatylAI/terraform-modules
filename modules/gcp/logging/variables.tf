@@ -52,7 +52,7 @@ variable "default_retention_days" {
 }
 
 variable "exclusions" {
-  description = "Log entries not worth storing, keyed by a stable name (MS-2.6). filter is a Cloud Logging query, and percent the share to drop (default 100): 90 keeps one line in ten. Entries of severity WARNING and above are always kept. Log-based metrics still count what is dropped here."
+  description = "Log entries not worth storing, keyed by a stable name (MS-2.6). filter is a Cloud Logging query, and percent the share to drop (default 100): 90 keeps one line in ten. Entries of severity WARNING and above are always kept. Log-based metrics still count what is dropped here. The key moved-<bucket> is taken for each exclusive bucket."
   type = map(object({
     filter      = string
     description = string
@@ -69,6 +69,13 @@ variable "exclusions" {
   validation {
     condition     = alltrue([for x in values(var.exclusions) : try(x.percent > 0 && x.percent <= 100, false)])
     error_message = "exclusions percent must be above 0 and at most 100."
+  }
+
+  # The module names its own exclusion for an exclusive bucket "moved-<bucket>". merge() would let it
+  # replace the caller's without a word.
+  validation {
+    condition     = length(setintersection(keys(var.exclusions), [for k, b in var.buckets : "moved-${k}" if b.exclusive])) == 0
+    error_message = "exclusions must not use the key moved-<bucket> of an exclusive bucket: the module's own exclusion has it. Rename yours."
   }
 }
 
